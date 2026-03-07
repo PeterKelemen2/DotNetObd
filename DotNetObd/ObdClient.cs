@@ -18,10 +18,10 @@ public class ObdClient
         return _elm.InitializeAsync();
     }
 
-    public async Task<string?> QueryRawAsync(string command)
+    public async Task<Elm327Response?> QueryRawAsync(string command)
     {
-        var lines = await _elm.SendCommandAsync(command);
+        var response = await _elm.SendCommandAsync(command);
 
-        return lines.FirstOrDefault();
+        return response;
     }
 }

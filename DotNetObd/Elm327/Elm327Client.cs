@@ -31,24 +31,12 @@ public class Elm327Client
         }
     }
 
-    public async Task<List<string>> SendCommandAsync(string command)
+    public async Task<Elm327Response> SendCommandAsync(string command)
     {
         await _transport.WriteAsync(command);
 
         var raw = await _transport.ReadAsync();
 
-        return ParseResponse(command, raw);
-    }
-
-    private List<string> ParseResponse(string command, string raw)
-    {
-        var lines = raw
-            .Split('\r', '\n')
-            .Select(l => l.Trim())
-            .Where(l => !string.IsNullOrWhiteSpace(l))
-            .Where(l => l != command) // remove echo
-            .ToList();
-
-        return lines;
+        return Elm327Parser.Parse(command, raw);
     }
 }
