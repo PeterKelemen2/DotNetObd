@@ -76,6 +76,71 @@ public class ObdClient
         }
     }
     
+    
+    public async Task<Dictionary<ObdPid<T>, T?>> QueryPidsAsync<T>(params ObdPid<T>[] pids) where T : struct
+    {
+        if (pids.Length == 0)
+            throw new ArgumentException("At least one PID is required");
+
+        // Combine Mode + PID hex codes into a single command
+        var command = pids[0].Mode + string.Join("", pids.Select(p => p.Pid));
+
+        try
+        {
+            var response = await _elm.SendCommandAsync(command);
+
+            // Result dictionary
+            var results = new Dictionary<ObdPid<T>, T?>();
+
+            // If the response is NO DATA, mark all as null
+            if (response.IsNoData)
+            {
+                foreach (var pid in pids)
+                    results[pid] = null;
+                Console.WriteLine($"Warning: Multi-PID query returned NO DATA");
+                return results;
+            }
+
+            if (response.IsError)
+                throw new Elm327Exception(response.ErrorMessage ?? "Multi-PID query error");
+
+            // Parse raw hex
+            var bytes = ParseHex(response.DataLines.First());
+
+            int offset = 2; // skip Mode + PID byte for first PID
+
+            foreach (var pid in pids)
+            {
+                if (bytes.Length < offset + 1)
+                {
+                    results[pid] = null; // not enough data
+                    continue;
+                }
+
+                // Extract data bytes for this PID
+                int pidLength = 2; // default: 2 bytes, adjust if needed per PID
+                var dataBytes = bytes.Skip(offset).Take(pidLength).ToArray();
+
+                try
+                {
+                    results[pid] = pid.Decoder(dataBytes);
+                }
+                catch
+                {
+                    results[pid] = null;
+                }
+
+                offset += pidLength;
+            }
+
+            return results;
+        }
+        catch (Elm327Exception ex)
+        {
+            throw new Exception("Failed multi-PID query", ex);
+        }
+    }
+    
     // private static byte[] ParseHex(string hex)
     // {
     //     hex = hex.Replace(" ", "");
