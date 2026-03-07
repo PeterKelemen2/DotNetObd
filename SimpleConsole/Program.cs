@@ -13,26 +13,15 @@ await obd.ConnectAsync();
 Console.WriteLine(
     $"{"Time",8} | {"RPM",5} | {"Speed",5} | {"Coolant",7} | {"Load",5} | {"Throttle",8} | {"MAF",5}"
 );
-
 var stopwatchFast = Stopwatch.StartNew();
+var stopwatchSlow = Stopwatch.StartNew(); // separate stopwatch for slow sensors
 int fastCount = 0;
-long lastSlowUpdate = 0;
 
-var slowIntervalMs = 2000; // update slow sensors every 2s
+var slowIntervalMs = 2000;
 var slowResults = new Dictionary<string, int?>();
 
-var fastPids = new[]
-{
-    StandardPids.EngineRpm, 
-    StandardPids.VehicleSpeed
-};
-var slowPids = new[]
-{
-    StandardPids.CoolantTemp, 
-    StandardPids.EngineLoad, 
-    StandardPids.ThrottlePosition, 
-    StandardPids.MassAirFlow
-};
+var fastPids = new[] { StandardPids.EngineRpm, StandardPids.VehicleSpeed };
+var slowPids = new[] { StandardPids.CoolantTemp, StandardPids.EngineLoad, StandardPids.ThrottlePosition, StandardPids.MassAirFlow };
 
 while (true)
 {
@@ -53,7 +42,7 @@ while (true)
     }
 
     // Query slow sensors only every slowIntervalMs
-    if (stopwatchFast.ElapsedMilliseconds - lastSlowUpdate >= slowIntervalMs)
+    if (stopwatchSlow.ElapsedMilliseconds >= slowIntervalMs)
     {
         foreach (var pid in slowPids)
         {
@@ -67,11 +56,10 @@ while (true)
                 slowResults[pid.Pid] = null;
             }
         }
-
-        lastSlowUpdate = stopwatchFast.ElapsedMilliseconds;
+        stopwatchSlow.Restart(); // restart slow stopwatch
     }
 
-    // Merge fast and slow results for logging
+    // Merge slow results into current row
     foreach (var pid in slowPids)
     {
         results[pid.Pid] = slowResults.ContainsKey(pid.Pid) ? slowResults[pid.Pid] : null;
