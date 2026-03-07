@@ -10,8 +10,11 @@ public static class Elm327Parser
             .Split('\r', '\n')
             .Select(l => l.Trim())
             .Where(l => !string.IsNullOrWhiteSpace(l))
-            .Where(l => l != command)
+            // .Where(l => l != command)
+            .Where(l => !l.StartsWith(command))
             .ToList();
+
+        bool sawQuestionMark = false;
 
         foreach (var line in lines)
         {
@@ -22,11 +25,8 @@ public static class Elm327Parser
 
             if (line == "?")
             {
-                return new Elm327Response
-                {
-                    IsError = true,
-                    ErrorMessage = "Unknown command"
-                };
+                sawQuestionMark = true;
+                continue;
             }
 
             if (line == "STOPPED")
@@ -39,6 +39,15 @@ public static class Elm327Parser
             }
 
             response.DataLines.Add(line);
+        }
+
+        if (response.DataLines.Count == 0 && sawQuestionMark)
+        {
+            return new Elm327Response
+            {
+                IsError = true,
+                ErrorMessage = "Unknown command"
+            };
         }
 
         return response;

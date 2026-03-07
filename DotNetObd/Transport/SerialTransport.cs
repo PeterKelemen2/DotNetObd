@@ -20,6 +20,8 @@ public class SerialTransport : ITransport
         try
         {
             _port.Open();
+            _port.DiscardInBuffer();
+            _port.DiscardOutBuffer();
             return Task.CompletedTask;
         }
         catch (UnauthorizedAccessException ex)

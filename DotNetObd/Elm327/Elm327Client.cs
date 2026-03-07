@@ -26,9 +26,14 @@ public class Elm327Client
     {
         await _transport.ConnectAsync();
 
+        await Task.Delay(500); // allow bluetooth serial to stabilize
+
         foreach (var command in InitCommands)
         {
             await SendCommandAsync(command);
+
+            if (command == "ATZ")
+                await Task.Delay(1000);
         }
     }
 
@@ -39,7 +44,8 @@ public class Elm327Client
             await _transport.WriteAsync(command);
 
             var raw = await _transport.ReadAsync();
-
+            Console.WriteLine($"RAW: [{raw.Replace("\r","\\r").Replace("\n","\\n")}]");
+            
             var response = Elm327Parser.Parse(command, raw);
 
             if (response.IsError)
