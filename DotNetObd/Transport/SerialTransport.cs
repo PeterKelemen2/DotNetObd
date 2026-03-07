@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using DotNetObd.Exceptions;
 
 namespace DotNetObd.Transport;
 
@@ -16,34 +17,77 @@ public class SerialTransport : ITransport
 
     public Task ConnectAsync()
     {
-        _port.Open();
-        return Task.CompletedTask;
+        try
+        {
+            _port.Open();
+            return Task.CompletedTask;
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            throw new TransportException($"Access denied to port {_port.PortName}", ex);
+        }
+        catch (IOException ex)
+        {
+            throw new TransportException($"I/O error while opening port {_port.PortName}", ex);
+        }
+        catch (Exception ex)
+        {
+            throw new TransportException($"Failed to open serial port {_port.PortName}", ex);
+        }
     }
 
     public Task WriteAsync(string data)
     {
-        _port.Write(data + "\r");
-        return Task.CompletedTask;
+        try
+        {
+            _port.Write(data + "\r");
+            return Task.CompletedTask;
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new TransportException("Port is not open", ex);
+        }
+        catch (IOException ex)
+        {
+            throw new TransportException("I/O error while writing to port", ex);
+        }
     }
 
     public async Task<string> ReadAsync(CancellationToken cancellationToken = default)
     {
-        return await Task.Run(() =>
+        try
         {
-            var buffer = new StringBuilder();
-
-            while (true)
+            return await Task.Run(() =>
             {
-                var c = (char)_port.ReadChar();
+                var buffer = new StringBuilder();
 
-                if (c == '>')
-                    break;
+                while (true)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
 
-                buffer.Append(c);
-            }
+                    var c = (char)_port.ReadChar();
 
-            return buffer.ToString();
-        }, cancellationToken);
+                    if (c == '>')
+                        break;
+
+                    buffer.Append(c);
+                }
+
+                return buffer.ToString();
+            }, cancellationToken);
+        }
+        catch (TimeoutException ex)
+        {
+            throw new TransportException("Timeout while reading from port", ex);
+        }
+        catch (IOException ex)
+        {
+            throw new TransportException("I/O error while reading from port", ex);
+        }
+        catch (Exception ex)
+        {
+            throw new TransportException("Unexpected error while reading from port", ex);
+        }
     }
 
     public void Dispose()
