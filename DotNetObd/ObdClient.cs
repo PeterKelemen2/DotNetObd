@@ -53,9 +53,14 @@ public class ObdClient
 
             // Decode the raw hex data
             var bytes = ParseHex(response.DataLines.First());
+            
+            if (bytes.Length < 2)
+                throw new PidException(pid.Pid, "Invalid ECU response");
 
+            var dataBytes = bytes.Skip(2).ToArray();
+            
             // Apply the PID's decoder lambda
-            return pid.Decoder(bytes);
+            return pid.Decoder(dataBytes);
         }
         catch (Elm327Exception ex)
         {
@@ -74,9 +79,26 @@ public class ObdClient
         }
     }
 
+    // private static byte[] ParseHex(string hex)
+    // {
+    //     hex = hex.Replace(" ", "");
+    //     var bytes = new byte[hex.Length / 2];
+    //
+    //     for (int i = 0; i < bytes.Length; i++)
+    //     {
+    //         bytes[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
+    //     }
+    //
+    //     return bytes;
+    // }
+    
     private static byte[] ParseHex(string hex)
     {
-        hex = hex.Replace(" ", "");
+        hex = hex.Replace(" ", "").Trim();
+
+        if (hex.Length % 2 != 0)
+            throw new FormatException($"Invalid hex length: {hex}");
+
         var bytes = new byte[hex.Length / 2];
 
         for (int i = 0; i < bytes.Length; i++)

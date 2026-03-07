@@ -38,9 +38,18 @@ public static class Elm327Parser
                 };
             }
 
+            if (line.StartsWith("SEARCHING"))
+                continue;
+
+            if (line == "NO DATA")
+                return new Elm327Response { IsNoData = true };
+
+            if (line.Contains("UNABLE TO CONNECT"))
+                return new Elm327Response { IsError = true, ErrorMessage = "Unable to connect" };
+
             response.DataLines.Add(line);
         }
-
+        
         if (response.DataLines.Count == 0 && sawQuestionMark)
         {
             return new Elm327Response
