@@ -30,21 +30,25 @@ public class Elm327Client
 
         foreach (var command in InitCommands)
         {
-            await SendCommandAsync(command);
+            await SendCommandAsync(command, printRaw:true);
 
             if (command == "ATZ")
                 await Task.Delay(1000);
         }
     }
     
-    public async Task<Elm327Response> SendCommandAsync(string command)
+    public async Task<Elm327Response> SendCommandAsync(string command, bool printRaw = false)
     {
         try
         {
             await _transport.WriteAsync(command);
 
             var raw = await _transport.ReadAsync();
-            Console.WriteLine($"RAW: [{raw.Replace("\r","\\r").Replace("\n","\\n")}]");
+
+            if (printRaw)
+            {
+                Console.WriteLine($"RAW: [{raw.Replace("\r","\\r").Replace("\n","\\n")}]");
+            }
 
             var response = Elm327Parser.Parse(command, raw);
 

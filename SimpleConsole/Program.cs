@@ -5,38 +5,41 @@ using DotNetObd.Obd;
 using DotNetObd.Transport;
 using static DotNetObd.Obd.ObdDecoders;
 
-var transport = new SerialTransport("/dev/rfcomm1");
-
+var transport = new SerialTransport("/dev/rfcomm1", 115200);
 var obd = new ObdClient(transport);
-
 await obd.ConnectAsync();
 
+// Column headers
+Console.WriteLine(
+    $"{"Time",8} | {"RPM",5} | {"Speed",5} | {"Coolant",7} | {"Load",5} | {"Throttle",8} | {"MAF",5}"
+);
 
-var rpm = await obd.QueryPidAsync(StandardPids.EngineRpm);
+var stopwatchFast = Stopwatch.StartNew();
+int fastCount = 0;
+long lastSlowUpdate = 0;
 
-// var rpmRaw = await obd.QueryRawAsync("010C");
+var slowIntervalMs = 2000; // update slow sensors every 2s
+var slowResults = new Dictionary<string, int?>();
 
-// var customRpmPid = new ObdPid<int>("01", "0C", bytes => TwoBytes(bytes, scale: 0.25));
-// var customRpm = await obd.QueryPidAsync(customRpmPid);
-
-Console.WriteLine($"RPM: {rpm}");
-// Console.WriteLine($"RPM raw: {rpmRaw}");
-// Console.WriteLine($"RPM custom: {customRpm}");
-int count = 0;
-var stopwatch = Stopwatch.StartNew();
-
-var pids = new[]
+var fastPids = new[]
 {
-    StandardPids.EngineRpm,
-    StandardPids.VehicleSpeed,
-    StandardPids.CoolantTemp
+    StandardPids.EngineRpm, 
+    StandardPids.VehicleSpeed
+};
+var slowPids = new[]
+{
+    StandardPids.CoolantTemp, 
+    StandardPids.EngineLoad, 
+    StandardPids.ThrottlePosition, 
+    StandardPids.MassAirFlow
 };
 
 while (true)
 {
     var results = new Dictionary<string, int?>();
 
-    foreach (var pid in pids)
+    // Query fast sensors
+    foreach (var pid in fastPids)
     {
         try
         {
@@ -45,20 +48,54 @@ while (true)
         }
         catch (PidException)
         {
-            // Skip cycles where PID returns NO DATA or parsing fails
             results[pid.Pid] = null;
         }
     }
 
-    Console.WriteLine($"RPM: {results[pids[0].Pid]}, Speed: {results[pids[1].Pid]}, Coolant: {results[pids[2].Pid]}");
-
-    count++;
-
-    if (stopwatch.ElapsedMilliseconds >= 1000)
+    // Query slow sensors only every slowIntervalMs
+    if (stopwatchFast.ElapsedMilliseconds - lastSlowUpdate >= slowIntervalMs)
     {
-        Console.WriteLine($"Polling rate: {count} query sets/sec");
-        count = 0;
-        stopwatch.Restart();
+        foreach (var pid in slowPids)
+        {
+            try
+            {
+                var value = await obd.QueryPidAsync(pid);
+                slowResults[pid.Pid] = value;
+            }
+            catch (PidException)
+            {
+                slowResults[pid.Pid] = null;
+            }
+        }
+
+        lastSlowUpdate = stopwatchFast.ElapsedMilliseconds;
     }
 
+    // Merge fast and slow results for logging
+    foreach (var pid in slowPids)
+    {
+        results[pid.Pid] = slowResults.ContainsKey(pid.Pid) ? slowResults[pid.Pid] : null;
+    }
+
+    // Log the row
+    var timeMs = stopwatchFast.ElapsedMilliseconds;
+    Console.WriteLine(
+        $"{timeMs,8}ms | " +
+        $"{(results[StandardPids.EngineRpm.Pid]?.ToString() ?? "NA"),5} | " +
+        $"{(results[StandardPids.VehicleSpeed.Pid]?.ToString() ?? "NA"),5} | " +
+        $"{(results[StandardPids.CoolantTemp.Pid]?.ToString() ?? "NA"),7} | " +
+        $"{(results[StandardPids.EngineLoad.Pid]?.ToString() ?? "NA"),5} | " +
+        $"{(results[StandardPids.ThrottlePosition.Pid]?.ToString() ?? "NA"),8} | " +
+        $"{(results[StandardPids.MassAirFlow.Pid]?.ToString() ?? "NA"),5}"
+    );
+
+    // Count for fast polling rate
+    fastCount++;
+
+    if (stopwatchFast.ElapsedMilliseconds >= 1000)
+    {
+        Console.WriteLine($"Fast sensors polling rate: {fastCount} Hz");
+        fastCount = 0;
+        stopwatchFast.Restart();
+    }
 }

@@ -37,11 +37,11 @@ public class ObdClient
         return response;
     }
 
-    public async Task<T?> QueryPidAsync<T>(ObdPid<T> pid) where T : struct
+    public async Task<T?> QueryPidAsync<T>(ObdPid<T> pid, bool printRaw = false) where T : struct
     {
         try
         {
-            var response = await _elm.SendCommandAsync(pid.Mode + pid.Pid);
+            var response = await _elm.SendCommandAsync(pid.Mode + pid.Pid, printRaw);
 
             if (response.IsNoData)
             {
