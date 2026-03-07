@@ -1,4 +1,5 @@
-﻿using DotNetObd.Transport;
+﻿using DotNetObd.Exceptions;
+using DotNetObd.Transport;
 
 namespace DotNetObd.Elm327;
 
@@ -33,10 +34,29 @@ public class Elm327Client
 
     public async Task<Elm327Response> SendCommandAsync(string command)
     {
-        await _transport.WriteAsync(command);
+        try
+        {
+            await _transport.WriteAsync(command);
 
-        var raw = await _transport.ReadAsync();
+            var raw = await _transport.ReadAsync();
 
-        return Elm327Parser.Parse(command, raw);
+            var response = Elm327Parser.Parse(command, raw);
+
+            if (response.IsError)
+                throw new Elm327Exception($"ELM327 returned error for command {command}: {response.ErrorMessage}");
+
+            if (response.IsNoData)
+                throw new Elm327Exception($"ELM327 returned NO DATA for command {command}");
+
+            return response;
+        }
+        catch (TimeoutException ex)
+        {
+            throw new TransportException("Timeout while waiting for response.", ex);
+        }
+        catch (IOException ex)
+        {
+            throw new TransportException("Transport I/O error.", ex);
+        }
     }
 }

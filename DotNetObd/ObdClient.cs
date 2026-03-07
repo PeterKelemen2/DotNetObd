@@ -1,4 +1,5 @@
 ﻿using DotNetObd.Elm327;
+using DotNetObd.Exceptions;
 using DotNetObd.Obd;
 using DotNetObd.Transport;
 
@@ -13,9 +14,20 @@ public class ObdClient
         _elm = new Elm327Client(transport);
     }
 
-    public Task ConnectAsync()
+    public async Task ConnectAsync()
     {
-        return _elm.InitializeAsync();
+        try
+        {
+            await _elm.InitializeAsync();
+        }
+        catch (Elm327Exception)
+        {
+            throw; // already specific, propagate
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            throw new TransportException("Failed to connect to transport.", ex);
+        }
     }
 
     public async Task<Elm327Response?> QueryRawAsync(string command)
@@ -27,16 +39,39 @@ public class ObdClient
 
     public async Task<T> QueryPidAsync<T>(ObdPid<T> pid)
     {
-        var response = await _elm.SendCommandAsync(pid.Mode + pid.Pid);
+        try
+        {
+            // Send command via ELM327 client
+            var response = await _elm.SendCommandAsync(pid.Mode + pid.Pid);
 
-        if (response.IsNoData)
-            throw new InvalidOperationException($"PID {pid.Pid} returned NO DATA");
+            // Handle ELM327-level errors
+            if (response.IsNoData)
+                throw new Elm327Exception($"PID {pid.Pid} returned NO DATA");
 
-        if (response.IsError)
-            throw new InvalidOperationException(response.ErrorMessage ?? "Unknown error");
+            if (response.IsError)
+                throw new Elm327Exception(response.ErrorMessage ?? $"PID {pid.Pid} returned ERROR");
 
-        var bytes = ParseHex(response.DataLines.First());
-        return pid.Decoder(bytes);
+            // Decode the raw hex data
+            var bytes = ParseHex(response.DataLines.First());
+
+            // Apply the PID's decoder lambda
+            return pid.Decoder(bytes);
+        }
+        catch (Elm327Exception ex)
+        {
+            // Wrap in a PID-level exception for higher-level consumers
+            throw new PidException(pid.Pid, $"Failed to query PID {pid.Pid}", ex);
+        }
+        catch (TransportException ex)
+        {
+            // Transport errors bubble up as PID exceptions too
+            throw new PidException(pid.Pid, $"Transport error while querying PID {pid.Pid}", ex);
+        }
+        catch (Exception ex)
+        {
+            // Any other errors in decoding
+            throw new PidException(pid.Pid, $"Unexpected error while querying PID {pid.Pid}", ex);
+        }
     }
 
     private static byte[] ParseHex(string hex)
