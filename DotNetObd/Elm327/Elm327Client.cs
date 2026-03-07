@@ -36,7 +36,7 @@ public class Elm327Client
                 await Task.Delay(1000);
         }
     }
-
+    
     public async Task<Elm327Response> SendCommandAsync(string command)
     {
         try
@@ -45,14 +45,18 @@ public class Elm327Client
 
             var raw = await _transport.ReadAsync();
             Console.WriteLine($"RAW: [{raw.Replace("\r","\\r").Replace("\n","\\n")}]");
-            
+
             var response = Elm327Parser.Parse(command, raw);
 
             if (response.IsError)
                 throw new Elm327Exception($"ELM327 returned error for command {command}: {response.ErrorMessage}");
 
+            // Instead of throwing, just log and return
             if (response.IsNoData)
-                throw new Elm327Exception($"ELM327 returned NO DATA for command {command}");
+            {
+                Console.WriteLine($"Warning: PID {command} returned NO DATA");
+                return response; // caller can check IsNoData
+            }
 
             return response;
         }
