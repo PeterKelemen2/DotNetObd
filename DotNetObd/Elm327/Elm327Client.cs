@@ -6,6 +6,16 @@ public class Elm327Client
 {
     private readonly ITransport _transport;
 
+    private static readonly string[] InitCommands =
+    [
+        "ATZ",
+        "ATE0",
+        "ATL0",
+        "ATS0",
+        "ATH0",
+        "ATSP0"
+    ];
+
     public Elm327Client(ITransport transport)
     {
         _transport = transport;
@@ -15,12 +25,10 @@ public class Elm327Client
     {
         await _transport.ConnectAsync();
 
-        await SendCommandAsync("ATZ");
-        await SendCommandAsync("ATE0");
-        await SendCommandAsync("ATL0");
-        await SendCommandAsync("ATS0");
-        await SendCommandAsync("ATH0");
-        await SendCommandAsync("ATSP0");
+        foreach (var command in InitCommands)
+        {
+            await SendCommandAsync(command);
+        }
     }
 
     public async Task<List<string>> SendCommandAsync(string command)
