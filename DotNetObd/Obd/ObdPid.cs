@@ -1,6 +1,6 @@
 ﻿namespace DotNetObd.Obd;
 
-public class ObdPid<T>
+public class ObdPid<T> : IObdPid
 {
     public string Mode { get; }
     public string Pid { get; }
@@ -12,4 +12,6 @@ public class ObdPid<T>
         Pid = pid;
         Decoder = decoder;
     }
+    
+    public object Decode(byte[] bytes) => Decoder(bytes)!;
 }

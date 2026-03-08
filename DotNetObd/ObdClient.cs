@@ -37,7 +37,7 @@ public class ObdClient
         return response;
     }
 
-    public async Task<T?> QueryPidAsync<T>(ObdPid<T> pid, bool printRaw = false) where T : struct
+    public async Task<object?> QueryPidAsync(IObdPid pid, bool printRaw = false)
     {
         try
         {
@@ -45,7 +45,6 @@ public class ObdClient
 
             if (response.IsNoData)
             {
-                // Skip this cycle instead of throwing
                 Console.WriteLine($"Warning: PID {pid.Pid} returned NO DATA");
                 return null;
             }
@@ -54,13 +53,12 @@ public class ObdClient
                 throw new Elm327Exception(response.ErrorMessage ?? $"PID {pid.Pid} returned ERROR");
 
             var bytes = ParseHex(response.DataLines.First());
-
             if (bytes.Length < 2)
                 throw new PidException(pid.Pid, "Invalid ECU response");
 
             var dataBytes = bytes.Skip(2).ToArray();
 
-            return pid.Decoder(dataBytes);
+            return pid.Decode(dataBytes);
         }
         catch (Elm327Exception ex)
         {
@@ -75,7 +73,6 @@ public class ObdClient
             throw new PidException(pid.Pid, $"Unexpected error while querying PID {pid.Pid}", ex);
         }
     }
-    
     
     public async Task<Dictionary<ObdPid<T>, T?>> QueryPidsAsync<T>(params ObdPid<T>[] pids) where T : struct
     {
@@ -140,19 +137,6 @@ public class ObdClient
             throw new Exception("Failed multi-PID query", ex);
         }
     }
-    
-    // private static byte[] ParseHex(string hex)
-    // {
-    //     hex = hex.Replace(" ", "");
-    //     var bytes = new byte[hex.Length / 2];
-    //
-    //     for (int i = 0; i < bytes.Length; i++)
-    //     {
-    //         bytes[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
-    //     }
-    //
-    //     return bytes;
-    // }
     
     private static byte[] ParseHex(string hex)
     {
