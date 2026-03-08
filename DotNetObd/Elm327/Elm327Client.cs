@@ -9,12 +9,14 @@ public class Elm327Client
 
     private static readonly string[] InitCommands =
     [
-        "ATZ",
-        "ATE0",
-        "ATL0",
-        "ATS0",
-        "ATH0",
-        "ATSP0"
+        "ATZ",    // Reset ELM327 adapter to default state
+        "ATE0",   // Echo off – commands sent to ELM327 are not echoed back
+        "ATL0",   // Linefeeds off – responses won’t include linefeed characters
+        "ATS0",   // Spaces off – remove extra spaces in response for faster parsing
+        "ATH0",   // Headers off – suppress protocol headers in responses
+        "ATSP0",  // Auto protocol – automatically detect the car’s OBD protocol
+        "ATAT0",  // Adaptive timing off – disables ELM’s automatic delay between commands
+        "ATST0A"  // Timeout setting – sets ECU response timeout to 0x0A (10*4ms = 40ms)
     ];
 
     public Elm327Client(ITransport transport)
