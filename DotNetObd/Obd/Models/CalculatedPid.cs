@@ -12,13 +12,15 @@ public class CalculatedPid<T> : IObdPid where T : struct
 {
     public string Mode => throw new NotSupportedException("Calculated PIDs do not have a mode.");
     public string Pid { get; }
+    public string Name { get; }
     public object Decode(byte[] bytes) => throw new NotSupportedException("Calculated PIDs cannot decode bytes.");
 
     public Func<Dictionary<string, double?>, T?> Decoder { get; }
 
-    public CalculatedPid(string pid, Func<Dictionary<string, double?>, T?> decoder)
+    public CalculatedPid(string pid,string name , Func<Dictionary<string, double?>, T?> decoder)
     {
         Pid = pid;
+        Name = name;
         Decoder = decoder;
     }
 }

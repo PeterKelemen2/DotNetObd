@@ -1,39 +1,52 @@
 namespace DotNetObd.Obd.Models;
 
+
 public class PidSnapshot
 {
     public long TimestampMs { get; set; }
-    public Dictionary<string, double?> Values { get; set; } = new();
 
-    /// <summary>
-    /// Prints all PIDs in the snapshot dynamically.
-    /// </summary>
-    public void PrintSnapshot()
+    // Key: PID code, Value: (Name, Value)
+    public Dictionary<string, (string Name, double? Value)> Values { get; set; } = new();
+
+    private int GetColumnWidth()
     {
-        var line = $"{TimestampMs,8}ms |";
+        int width = 6; // minimum width
 
         foreach (var kvp in Values)
         {
-            string formatted = kvp.Value.HasValue 
-                ? kvp.Value.Value.ToString("0.00")
-                : "NA";
-
-            line += $" {formatted,6} |";
+            int nameLen = kvp.Value.Name.Length;
+            int valueLen = kvp.Value.Value.HasValue 
+                ? kvp.Value.Value.Value.ToString("0.00").Length
+                : 2; // "NA"
+            width = Math.Max(width, Math.Max(nameLen, valueLen));
         }
+
+        return width;
+    }
+
+    public void PrintHeader()
+    {
+        int width = GetColumnWidth();
+
+        var line = $"{"  Time",8} |";
+        foreach (var kvp in Values)
+            line += $" {kvp.Value.Name.PadLeft(width)} |";
 
         Console.WriteLine(line);
     }
 
-    /// <summary>
-    /// Prints a header line matching the current snapshot keys.
-    /// </summary>
-    public void PrintHeader()
+    public void PrintSnapshot()
     {
-        var line = $"{"Time",8} |";
+        int width = GetColumnWidth();
 
+        var line = $"{TimestampMs,8}ms |";
         foreach (var kvp in Values)
         {
-            line += $" {kvp.Key,6} |";
+            string formatted = kvp.Value.Value.HasValue
+                ? kvp.Value.Value.Value.ToString("0.00")
+                : "NA";
+
+            line += $" {formatted.PadLeft(width)} |";
         }
 
         Console.WriteLine(line);

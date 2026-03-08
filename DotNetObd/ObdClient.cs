@@ -46,12 +46,12 @@ public class ObdClient
 
             if (response.IsNoData)
             {
-                Console.WriteLine($"Warning: PID {pid.Pid} returned NO DATA");
+                // Console.WriteLine($"Warning: {pid.Name}({pid.Pid}) returned NO DATA");
                 return null;
             }
 
             if (response.IsError)
-                throw new Elm327Exception(response.ErrorMessage ?? $"PID {pid.Pid} returned ERROR");
+                throw new Elm327Exception(response.ErrorMessage ?? $"PID  {pid.Name}({pid.Pid}) returned ERROR");
 
             var bytes = ParseHex(response.DataLines.First());
             if (bytes.Length < 2)
@@ -63,15 +63,15 @@ public class ObdClient
         }
         catch (Elm327Exception ex)
         {
-            throw new PidException(pid.Pid, $"Failed to query PID {pid.Pid}", ex);
+            throw new PidException(pid.Pid, $"Failed to query PID {pid.Name}({pid.Pid})", ex);
         }
         catch (TransportException ex)
         {
-            throw new PidException(pid.Pid, $"Transport error while querying PID {pid.Pid}", ex);
+            throw new PidException(pid.Pid, $"Transport error while querying PID {pid.Name}({pid.Pid})", ex);
         }
         catch (Exception ex)
         {
-            throw new PidException(pid.Pid, $"Unexpected error while querying PID {pid.Pid}", ex);
+            throw new PidException(pid.Pid, $"Unexpected error while querying PID {pid.Name}({pid.Pid})", ex);
         }
     }
     

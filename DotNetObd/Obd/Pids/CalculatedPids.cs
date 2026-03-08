@@ -6,6 +6,7 @@ public static class CalculatedPids
 {
     public static readonly CalculatedPid<double> FuelFlowPid = new (
         "FuelFlow",
+        "Fuel Flow",
         sensors =>
         {
             if (!sensors.TryGetValue(StandardPids.MassAirFlow.Pid, out var maf) || maf == null)
@@ -20,6 +21,7 @@ public static class CalculatedPids
 
     public static readonly CalculatedPid<double> FuelPer100KmPid = new (
         "FuelLPer100Km",
+        "Liter Per 100Km",
         sensors =>
         {
             var fuelLh = FuelFlowPid.Decoder(sensors);
