@@ -1,6 +1,4 @@
-﻿using System.Diagnostics;
-using DotNetObd.Exceptions;
-using DotNetObd.Obd.Interfaces;
+﻿using DotNetObd.Obd.Models;
 using DotNetObd.Obd.Pids;
 using DotNetObd.Services;
 using DotNetObd.Transport;
@@ -13,74 +11,26 @@ Console.WriteLine(
     $"{"Time",8} | {"RPM",5} | {"Speed",5} | {"Coolant",7} | {"Load",5} | {"Throttle",8} | {"MAF",5} | {"L/h", 5}"
 );
 
-var pidGroups = new Dictionary<int, List<IObdPid>>()
-{
-    [200] = new()
-    {
-        StandardPids.EngineRpm, 
-        StandardPids.VehicleSpeed
-    },
-    [2000] = new()
-    {
+var schedule = new PidSchedule()
+    .AddGroup(200, StandardPids.EngineRpm, StandardPids.VehicleSpeed)
+    .AddGroup(2000, 
         StandardPids.CoolantTemp, 
         StandardPids.EngineLoad, 
         StandardPids.ThrottlePosition, 
         StandardPids.MassAirFlow,
         CalculatedPids.FuelFlowPid,
-        CalculatedPids.FuelPer100KmPid
-    }
-};
+        CalculatedPids.FuelPer100KmPid);
 
 
-var stopwatch = Stopwatch.StartNew();
-var lastQueried = new Dictionary<int, long>();
-var results = new Dictionary<string, double?>();
 
-while(true)
+var initialSnapshot = await ObdService.Instance.PollSchedulerAsync(schedule);
+initialSnapshot.PrintHeader();
+
+while (true)
 {
-    var now = stopwatch.ElapsedMilliseconds;
-    bool updated = false; // flag to know if any PID was queried
+    var snapshot = await ObdService.Instance.PollSchedulerAsync(schedule);
 
-    foreach (var group in pidGroups)
-    {
-        int interval = group.Key;
-        if (!lastQueried.ContainsKey(interval) || now - lastQueried[interval] >= interval)
-        {
-            foreach (var pid in group.Value)
-            {
-                try
-                {
-                    var value = await ObdService.Instance.QueryAsync(pid);
-                    results[pid.Pid] = value;
-                }
-                catch (PidException)
-                {
-                    results[pid.Pid] = null;
-                }
-                finally
-                {
-                    updated = true;
-                }
-            }
+    snapshot.PrintSnapshot();
 
-            lastQueried[interval] = now;
-        }
-    }
-    
-    if (updated)
-    {
-        Console.WriteLine(
-            $"{now,8}ms | " +
-            $"{(results[StandardPids.EngineRpm.Pid]?.ToString("0") ?? "NA"),5} | " +
-            $"{(results[StandardPids.VehicleSpeed.Pid]?.ToString("0") ?? "NA"),5} | " +
-            $"{(results[StandardPids.CoolantTemp.Pid]?.ToString("0") ?? "NA"),7} | " +
-            $"{(results[StandardPids.EngineLoad.Pid]?.ToString("0.0") ?? "NA"),5} | " +
-            $"{(results[StandardPids.ThrottlePosition.Pid]?.ToString("0.0") ?? "NA"),8} | " +
-            $"{(results[StandardPids.MassAirFlow.Pid]?.ToString("0.00") ?? "NA"),6} | " +
-            $"{(results[CalculatedPids.FuelFlowPid.Pid]?.ToString("0.00") ?? "NA"),6} | " +
-            $"{(results[CalculatedPids.FuelPer100KmPid.Pid]?.ToString("0.00") ?? "NA"),6}"
-        );
-    }
-    
-    await Task.Delay(10); // tiny sleep to reduce CPU
+    await Task.Delay(10);
 }

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using DotNetObd.Exceptions;
 using DotNetObd.Obd.Interfaces;
 using DotNetObd.Obd.Models;
 using DotNetObd.Transport;
@@ -14,6 +16,7 @@ public sealed class ObdService
 
     // Stores the latest PID values
     private readonly Dictionary<string, double?> _latestValues = new();
+    private readonly Dictionary<int, long> _lastQueried = new();
 
     private ObdService() { }
 
@@ -59,9 +62,56 @@ public sealed class ObdService
         _latestValues[pid.Pid] = value;
         return value;
     }
-
+    
     /// <summary>
     /// Get the last known value of a PID (without querying ECU)
     /// </summary>
     public double? GetLastValue(string pid) => _latestValues.TryGetValue(pid, out var val) ? val : null;
+    
+    /// <summary>
+    /// Polls the schedule once, respecting intervals.
+    /// </summary>
+    public async Task<PidSnapshot> PollSchedulerAsync(PidSchedule schedule, Stopwatch? stopwatch = null)
+    {
+        if (stopwatch == null) stopwatch = Stopwatch.StartNew();
+
+        var now = stopwatch.ElapsedMilliseconds;
+        bool updated = false;
+        var snapshot = new PidSnapshot
+        {
+            TimestampMs = now,
+            Values = new Dictionary<string, double?>()
+        };
+
+        foreach (var group in schedule.Groups)
+        {
+            int interval = group.Key;
+            if (!_lastQueried.TryGetValue(interval, out var last) || now - last >= interval)
+            {
+                foreach (var pid in group.Value)
+                {
+                    try
+                    {
+                        var value = await QueryAsync(pid);
+                        snapshot.Values[pid.Pid] = value;
+                        updated = true;
+                    }
+                    catch (PidException)
+                    {
+                        snapshot.Values[pid.Pid] = null;
+                    }
+                }
+
+                _lastQueried[interval] = now;
+            }
+            else
+            {
+                // Copy cached values for non-updated PIDs
+                foreach (var pid in group.Value)
+                    snapshot.Values[pid.Pid] = GetLastValue(pid.Pid);
+            }
+        }
+        
+        return snapshot;
+    }
 }
