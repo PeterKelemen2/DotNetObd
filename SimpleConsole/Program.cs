@@ -16,6 +16,7 @@ var schedule = new PidSchedule()
         CalculatedPids.FuelFlowPid,
         CalculatedPids.FuelPer100KmPid);
 
+Console.WriteLine(schedule);
 
 var initialSnapshot = await ObdService.Instance.PollSchedulerAsync(schedule);
 initialSnapshot.PrintHeader();

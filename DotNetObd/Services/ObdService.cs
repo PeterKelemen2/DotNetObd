@@ -25,6 +25,8 @@ public sealed class ObdService
     /// </summary>
     public static async Task InitializeAsync(ITransport transport)
     {
+        Console.WriteLine("Initializing OBD Service...");
+        
         if (_instance != null)
             throw new InvalidOperationException("ObdService already initialized.");
 
@@ -32,6 +34,8 @@ public sealed class ObdService
         service._client = new ObdClient(transport);
         await service._client.ConnectAsync();
         _instance = service;
+        
+        Console.WriteLine("OBD Service Initialized!");
     }
 
     /// <summary>
@@ -92,9 +96,11 @@ public sealed class ObdService
                 {
                     try
                     {
+                        Console.WriteLine($"Polling '{pid.Pid}' ...");
                         var value = await QueryAsync(pid);
                         snapshot.Values[pid.Pid] = value;
                         updated = true;
+                        Console.WriteLine($"Polled '{pid.Pid}'");
                     }
                     catch (PidException)
                     {
@@ -112,6 +118,7 @@ public sealed class ObdService
             }
         }
         
+        snapshot.PrintSnapshot();
         return snapshot;
     }
 }

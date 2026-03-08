@@ -55,13 +55,13 @@ use `bluetoothctl` and `rfcomm` commands.
     - Example output:
     
         ```
-        [NEW] Device 00:1D:A5:68:98:8B ELM327
+        [NEW] Device 0E:F6:48:D0:06:B3 OBDII
         ```
-    - Note the MAC address (`00:1D:A5:68:98:8B`) for the next steps.
+    - Note the MAC address (`0E:F6:48:D0:06:B3`) for the next steps.
 
 5. Pair with the device
      ```bash
-    pair 00:1D:A5:68:98:8B
+    pair 0E:F6:48:D0:06:B3
     ``` 
    
     - If your device asks for a PIN, the default is usually `1234` or `0000`.
@@ -73,14 +73,14 @@ use `bluetoothctl` and `rfcomm` commands.
 
 6. Trust the device
     ```bash
-    trust 00:1D:A5:68:98:8B
+    trust 0E:F6:48:D0:06:B3
     ```
    
     - Marks the device as trusted so it can auto-connect in the future.
 
 7. Connect to the device
     ```bash
-    connect 00:1D:A5:68:98:8B
+    connect 0E:F6:48:D0:06:B3
     ```
    
     - After this, the device is connected and ready for communication.
@@ -90,7 +90,7 @@ use `bluetoothctl` and `rfcomm` commands.
     - You can now map the Bluetooth device to a serial port:
     
         ```bash
-        sudo rfcomm bind /dev/rfcomm1 00:1D:A5:68:98:8B 1
+        sudo rfcomm bind /dev/rfcomm1 0E:F6:48:D0:06:B3 1
         ```
     - `/dev/rfcomm1` is the serial device you will need to pass.
     
@@ -128,7 +128,7 @@ use `bluetoothctl` and `rfcomm` commands.
         ```
    
         ```bash
-        info 00:1D:A5:68:98:8B
+        info 0E:F6:48:D0:06:B3
         ```
 
         Shows `Connected: yes` and other info.
@@ -140,7 +140,7 @@ use `bluetoothctl` and `rfcomm` commands.
     ```
 
     ```bash
-    sudo rfcomm bind /dev/rfcomm1 00:1D:A5:68:98:8B 1
+    sudo rfcomm bind /dev/rfcomm1 0E:F6:48:D0:06:B3 1
     ```
     - Useful if the connection breaks.
 

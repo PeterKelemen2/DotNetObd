@@ -46,7 +46,7 @@ public class Elm327Client
             await _transport.WriteAsync(command);
 
             var raw = await _transport.ReadAsync();
-
+            
             if (printRaw) Console.WriteLine($"RAW: [{raw.Replace("\r","\\r").Replace("\n","\\n")}]");
 
             var response = Elm327Parser.Parse(command, raw);
