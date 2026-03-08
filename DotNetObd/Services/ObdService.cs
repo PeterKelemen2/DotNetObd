@@ -62,9 +62,13 @@ public sealed class ObdService
                 break;
         }
 
-        // Store in cache
-        _latestValues[pid.Pid] = value;
-        return value;
+        // Store in cache if there is value
+        if (value.HasValue)
+        {
+            _latestValues[pid.Pid] = value;
+        }
+        return value ?? (_latestValues.TryGetValue(pid.Pid, out var cached) ? cached : null);
+        
     }
     
     /// <summary>
@@ -75,50 +79,55 @@ public sealed class ObdService
     /// <summary>
     /// Polls the schedule once, respecting intervals.
     /// </summary>
-    public async Task<PidSnapshot> PollSchedulerAsync(PidSchedule schedule, Stopwatch? stopwatch = null)
+    public async Task<PidSnapshot> PollSchedulerAsync(
+        PidSchedule schedule, 
+        Stopwatch stopwatch,
+        bool forceQueryAll = false)
     {
-        if (stopwatch == null) stopwatch = Stopwatch.StartNew();
+        if (stopwatch == null) throw new ArgumentNullException(nameof(stopwatch));
 
         var now = stopwatch.ElapsedMilliseconds;
-        bool updated = false;
         var snapshot = new PidSnapshot
         {
             TimestampMs = now,
-            Values = new Dictionary<string, double?>()
+            Values = new Dictionary<string, (string Name, double? Value)>()
         };
 
+        // Prefill snapshot with cached values for all PIDs
+        foreach (var group in schedule.Groups)
+        {
+            foreach (var pid in group.Value)
+            {
+                snapshot.Values[pid.Pid] = (pid.Name, GetLastValue(pid.Pid));
+            }
+        }
+
+        // Iterate over schedule groups
         foreach (var group in schedule.Groups)
         {
             int interval = group.Key;
-            if (!_lastQueried.TryGetValue(interval, out var last) || now - last >= interval)
+            bool shouldPoll = forceQueryAll || !_lastQueried.TryGetValue(interval, out var last) || now - last >= interval;
+
+            if (shouldPoll)
             {
                 foreach (var pid in group.Value)
                 {
                     try
                     {
-                        Console.WriteLine($"Polling '{pid.Pid}' ...");
                         var value = await QueryAsync(pid);
-                        snapshot.Values[pid.Pid] = value;
-                        updated = true;
-                        Console.WriteLine($"Polled '{pid.Pid}'");
+                        snapshot.Values[pid.Pid] = (pid.Name, value); // update snapshot
                     }
                     catch (PidException)
                     {
-                        snapshot.Values[pid.Pid] = null;
+                        // leave previous value in snapshot (prefilled)
                     }
                 }
 
                 _lastQueried[interval] = now;
             }
-            else
-            {
-                // Copy cached values for non-updated PIDs
-                foreach (var pid in group.Value)
-                    snapshot.Values[pid.Pid] = GetLastValue(pid.Pid);
-            }
+            // else: keep the prefilled cached values in snapshot
         }
-        
-        snapshot.PrintSnapshot();
+
         return snapshot;
     }
 }

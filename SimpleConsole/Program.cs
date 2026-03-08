@@ -1,4 +1,5 @@
-﻿using DotNetObd.Obd.Models;
+﻿using System.Diagnostics;
+using DotNetObd.Obd.Models;
 using DotNetObd.Obd.Pids;
 using DotNetObd.Services;
 using DotNetObd.Transport;
@@ -18,14 +19,25 @@ var schedule = new PidSchedule()
 
 Console.WriteLine(schedule);
 
-var initialSnapshot = await ObdService.Instance.PollSchedulerAsync(schedule);
+var stopwatch = Stopwatch.StartNew();
+var minInterval = schedule.Groups.Keys.Min();
+
+var initialSnapshot = await ObdService.Instance.PollSchedulerAsync(schedule, stopwatch);
 initialSnapshot.PrintHeader();
 
 while (true)
 {
-    var snapshot = await ObdService.Instance.PollSchedulerAsync(schedule);
+    var startMs = Environment.TickCount64;
 
+    // Poll all PIDs according to schedule
+    var snapshot = await ObdService.Instance.PollSchedulerAsync(schedule, stopwatch);
+
+    // Print the snapshot
     snapshot.PrintSnapshot();
 
-    await Task.Delay(10);
+    // Wait until min interval has passed
+    var elapsed = Environment.TickCount64 - startMs;
+    var delay = minInterval - elapsed;
+    if (delay > 0)
+        await Task.Delay((int)delay);
 }

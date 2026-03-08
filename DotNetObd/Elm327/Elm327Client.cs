@@ -57,7 +57,7 @@ public class Elm327Client
             // Instead of throwing, just log and return
             if (response.IsNoData)
             {
-                Console.WriteLine($"Warning: PID {command} returned NO DATA");
+                // Console.WriteLine($"Warning: PID {command} returned NO DATA");
                 return response; // caller can check IsNoData
             }
 
