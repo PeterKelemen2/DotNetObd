@@ -1,5 +1,8 @@
-namespace DotNetObd.Obd;
+namespace DotNetObd.Obd.Interfaces;
 
+/// <summary>
+/// Represents a PID that communicates with the ECU and decodes bytes.
+/// </summary>
 public interface IObdPid
 {
     string Mode { get; }

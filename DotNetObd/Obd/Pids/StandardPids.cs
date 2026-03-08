@@ -1,4 +1,6 @@
-﻿namespace DotNetObd.Obd;
+﻿using DotNetObd.Obd.Models;
+
+namespace DotNetObd.Obd.Pids;
 
 using static ObdDecoders;
 

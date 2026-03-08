@@ -1,4 +1,6 @@
-﻿namespace DotNetObd.Obd;
+﻿using DotNetObd.Obd.Interfaces;
+
+namespace DotNetObd.Obd.Models;
 
 public class ObdPid<T> : IObdPid
 {

@@ -1,6 +1,7 @@
 ﻿using DotNetObd.Elm327;
 using DotNetObd.Exceptions;
-using DotNetObd.Obd;
+using DotNetObd.Obd.Interfaces;
+using DotNetObd.Obd.Models;
 using DotNetObd.Transport;
 
 namespace DotNetObd;

@@ -1,18 +1,17 @@
 ﻿using System.Diagnostics;
-using DotNetObd;
 using DotNetObd.Exceptions;
-using DotNetObd.Obd;
+using DotNetObd.Obd.Interfaces;
+using DotNetObd.Obd.Pids;
+using DotNetObd.Services;
 using DotNetObd.Transport;
 
 var transport = new SerialTransport("/dev/rfcomm1", 115200);
-var obd = new ObdClient(transport);
-await obd.ConnectAsync();
+await ObdService.InitializeAsync(transport);
 
 // Column headers
 Console.WriteLine(
-    $"{"Time",8} | {"RPM",5} | {"Speed",5} | {"Coolant",7} | {"Load",5} | {"Throttle",8} | {"MAF",5}"
+    $"{"Time",8} | {"RPM",5} | {"Speed",5} | {"Coolant",7} | {"Load",5} | {"Throttle",8} | {"MAF",5} | {"L/h", 5}"
 );
-var results = new Dictionary<string, double?>();
 
 var pidGroups = new Dictionary<int, List<IObdPid>>()
 {
@@ -26,13 +25,16 @@ var pidGroups = new Dictionary<int, List<IObdPid>>()
         StandardPids.CoolantTemp, 
         StandardPids.EngineLoad, 
         StandardPids.ThrottlePosition, 
-        StandardPids.MassAirFlow
+        StandardPids.MassAirFlow,
+        CalculatedPids.FuelFlowPid,
+        CalculatedPids.FuelPer100KmPid
     }
 };
 
 
 var stopwatch = Stopwatch.StartNew();
 var lastQueried = new Dictionary<int, long>();
+var results = new Dictionary<string, double?>();
 
 while(true)
 {
@@ -48,8 +50,8 @@ while(true)
             {
                 try
                 {
-                    var rawValue = await obd.QueryPidAsync(pid);
-                    results[pid.Pid] = Convert.ToDouble(rawValue);
+                    var value = await ObdService.Instance.QueryAsync(pid);
+                    results[pid.Pid] = value;
                 }
                 catch (PidException)
                 {
@@ -60,6 +62,7 @@ while(true)
                     updated = true;
                 }
             }
+
             lastQueried[interval] = now;
         }
     }
@@ -73,7 +76,9 @@ while(true)
             $"{(results[StandardPids.CoolantTemp.Pid]?.ToString("0") ?? "NA"),7} | " +
             $"{(results[StandardPids.EngineLoad.Pid]?.ToString("0.0") ?? "NA"),5} | " +
             $"{(results[StandardPids.ThrottlePosition.Pid]?.ToString("0.0") ?? "NA"),8} | " +
-            $"{(results[StandardPids.MassAirFlow.Pid]?.ToString("0.00") ?? "NA"),6}"
+            $"{(results[StandardPids.MassAirFlow.Pid]?.ToString("0.00") ?? "NA"),6} | " +
+            $"{(results[CalculatedPids.FuelFlowPid.Pid]?.ToString("0.00") ?? "NA"),6} | " +
+            $"{(results[CalculatedPids.FuelPer100KmPid.Pid]?.ToString("0.00") ?? "NA"),6}"
         );
     }
     
