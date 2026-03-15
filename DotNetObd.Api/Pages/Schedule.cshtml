@@ -236,8 +236,7 @@ function onSearchInput(groupId, value) {
 }
 
 function showDropdown(groupId) {
-    const q = activeSearch[groupId] ?? '';
-    if (q) renderDropdown(groupId, q);
+    renderDropdown(groupId, activeSearch[groupId] ?? '');
 }
 
 function hideDropdown(groupId) {
@@ -248,7 +247,7 @@ function renderDropdown(groupId, query) {
     const el = document.getElementById(`dropdown-${groupId}`);
     if (!el) return;
     const results = getAvailablePids(groupId, query);
-    if (!results.length || !query) { el.classList.remove('show'); return; }
+    if (!results.length) { el.classList.remove('show'); return; }
     el.innerHTML = results.map(p =>
         `<button class="dropdown-item" type="button" onmousedown="addPidToGroup(${groupId},'${p.code}')">
             ${p.name} <span class="text-muted small">${p.code}</span>
