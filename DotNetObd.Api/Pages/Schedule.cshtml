@@ -4,24 +4,24 @@
     ViewData["Title"] = "Schedule Builder";
 }
 
-<div class="page-header">
-    <h1>Schedule Builder</h1>
+<div class="d-flex align-items-center justify-content-between mb-3">
+    <h1 class="mb-0">Schedule Builder</h1>
     <button class="btn btn-primary" onclick="saveSchedule()">Save Schedule</button>
 </div>
-<div id="save-feedback" class="feedback hidden"></div>
+<div id="save-feedback" class="d-none"></div>
 
-<section>
-    <div class="section-header">
-        <h2>Groups</h2>
-        <button class="btn" onclick="addGroup()">+ Add Group</button>
+<section class="mb-4">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 class="mb-0">Groups</h2>
+        <button class="btn btn-outline-secondary" onclick="addGroup()">+ Add Group</button>
     </div>
     <div id="groups-container"></div>
 </section>
 
 <section>
-    <div class="section-header">
-        <h2>Triggers</h2>
-        <button class="btn" id="add-trigger-btn" onclick="addTrigger()">+ Add Trigger</button>
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 class="mb-0">Triggers</h2>
+        <button class="btn btn-outline-secondary" id="add-trigger-btn" onclick="addTrigger()">+ Add Trigger</button>
     </div>
     <div id="triggers-container"></div>
 </section>
@@ -206,20 +206,20 @@ function showDropdown(groupId) {
 }
 
 function hideDropdown(groupId) {
-    document.getElementById(`dropdown-${groupId}`)?.classList.add('hidden');
+    document.getElementById(`dropdown-${groupId}`)?.classList.add('d-none');
 }
 
 function renderDropdown(groupId, query) {
     const el = document.getElementById(`dropdown-${groupId}`);
     if (!el) return;
     const results = getAvailablePids(groupId, query);
-    if (!results.length || !query) { el.classList.add('hidden'); return; }
+    if (!results.length || !query) { el.classList.add('d-none'); return; }
     el.innerHTML = results.map(p =>
-        `<div class="dropdown-item" onmousedown="addPidToGroup(${groupId},'${p.code}')">
-            ${p.name} <span class="pid-code">${p.code}</span>
-         </div>`
+        `<button class="dropdown-item" type="button" onmousedown="addPidToGroup(${groupId},'${p.code}')">
+            ${p.name} <span class="text-muted small">${p.code}</span>
+         </button>`
     ).join('');
-    el.classList.remove('hidden');
+    el.classList.remove('d-none');
 }
 
 // ── Rendering ────────────────────────────────────────────────────────────────
@@ -246,39 +246,42 @@ function renderGroup(group) {
     const warnings = getDobd001Warnings(group);
 
     const chips = group.pids.map(pid => `
-        <div class="pid-chip${pid.isCalculated ? ' calculated' : ''}"
+        <span class="badge text-bg-${pid.isCalculated ? 'info' : 'primary'} pid-chip"
              draggable="true"
              ondragstart="onDragStart(event,${group.id},'${pid.code}')"
              ondragover="onDragOver(event)"
              ondrop="onDropOnPid(event,${group.id},'${pid.code}')">
-            <span class="chip-name">${pid.name}</span>
-            <span class="pid-code">${pid.code}</span>
-            <button class="chip-remove" onclick="removePidFromGroup(${group.id},'${pid.code}')">×</button>
-        </div>`).join('');
+            ${pid.name}
+            <span class="ms-1 opacity-75 small">${pid.code}</span>
+            <button class="chip-remove ms-1" onclick="removePidFromGroup(${group.id},'${pid.code}')">×</button>
+        </span>`).join('');
 
     const warn = warnings.length
-        ? `<ul class="warning-list">${warnings.map(w => `<li>⚠ ${w}</li>`).join('')}</ul>`
+        ? `<div class="alert alert-warning py-2 small mb-2">${warnings.map(w => `⚠ ${w}`).join('<br>')}</div>`
         : '';
 
     return `
-    <div class="group-card">
-        <div class="group-header">
-            <label>Interval:
-                <input type="number" min="10" value="${group.intervalMs}" class="interval-input"
+    <div class="card mb-3">
+        <div class="card-header d-flex align-items-center justify-content-between">
+            <label class="mb-0">Interval:
+                <input type="number" min="10" value="${group.intervalMs}" class="form-control form-control-sm d-inline-block interval-input ms-1"
                     onchange="updateInterval(${group.id}, this.value)"> ms
             </label>
             <button class="btn btn-danger btn-sm" onclick="removeGroup(${group.id})">Remove Group</button>
         </div>
-        <div class="pid-list" ondragover="onDragOver(event)" ondrop="onDropOnList(event,${group.id})">
-            ${chips || '<span class="empty-hint">No sensors — search below to add.</span>'}
-        </div>
-        ${warn}
-        <div class="search-container">
-            <input type="text" id="search-${group.id}" class="search-input" placeholder="Search sensors…"
-                oninput="onSearchInput(${group.id}, this.value)"
-                onfocus="showDropdown(${group.id})"
-                onblur="setTimeout(() => hideDropdown(${group.id}), 150)">
-            <div id="dropdown-${group.id}" class="dropdown hidden"></div>
+        <div class="card-body">
+            <div class="pid-list d-flex flex-wrap gap-2 mb-3"
+                 ondragover="onDragOver(event)" ondrop="onDropOnList(event,${group.id})">
+                ${chips || '<span class="text-muted fst-italic small">No sensors — search below to add.</span>'}
+            </div>
+            ${warn}
+            <div class="position-relative">
+                <input type="text" id="search-${group.id}" class="form-control" placeholder="Search sensors…"
+                    oninput="onSearchInput(${group.id}, this.value)"
+                    onfocus="showDropdown(${group.id})"
+                    onblur="setTimeout(() => hideDropdown(${group.id}), 150)">
+                <div id="dropdown-${group.id}" class="dropdown-menu w-100 d-none overflow-auto" style="max-height:200px;"></div>
+            </div>
         </div>
     </div>`;
 }
@@ -291,7 +294,7 @@ function renderTriggers() {
     if (btn) btn.disabled = !scheduled.length;
 
     if (!scheduled.length && !state.triggers.length) {
-        c.innerHTML = '<p class="empty-hint">Add sensors to groups before configuring triggers.</p>';
+        c.innerHTML = '<p class="text-muted fst-italic">Add sensors to groups before configuring triggers.</p>';
         return;
     }
     c.innerHTML = state.triggers.map(t => renderTrigger(t, scheduled)).join('');
@@ -314,38 +317,49 @@ function renderTrigger(trigger, scheduled) {
     const checkboxes = scheduled
         .filter(p => p.code !== trigger.watchedPid)
         .map(p => `
-            <label class="checkbox-label">
-                <input type="checkbox" ${trigger.affectedPids.includes(p.code) ? 'checked' : ''}
+            <div class="form-check form-check-inline">
+                <input class="form-check-input" type="checkbox" id="aff-${trigger.id}-${p.code}"
+                    ${trigger.affectedPids.includes(p.code) ? 'checked' : ''}
                     onchange="toggleAffectedPid(${trigger.id},'${p.code}')">
-                ${p.name} <span class="pid-code">${p.code}</span>
-            </label>`).join('');
+                <label class="form-check-label" for="aff-${trigger.id}-${p.code}">
+                    ${p.name} <span class="text-muted small">${p.code}</span>
+                </label>
+            </div>`).join('');
 
     return `
-    <div class="trigger-card">
-        <div class="trigger-header">
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center">
             <strong>Trigger</strong>
             <button class="btn btn-danger btn-sm" onclick="removeTrigger(${trigger.id})">Remove</button>
         </div>
-        <div class="trigger-fields">
-            <label>Watched PID
-                <select onchange="updateTrigger(${trigger.id},'watchedPid',this.value)">${watchedOpts}</select>
-            </label>
-            <label>Direction
-                <select onchange="updateTrigger(${trigger.id},'direction',this.value)">${dirOpts}</select>
-            </label>
-            <label>Delta Threshold
-                <input type="number" min="0.01" step="any" value="${trigger.deltaThreshold}"
-                    onchange="updateTrigger(${trigger.id},'deltaThreshold',parseFloat(this.value))">
-            </label>
-            <label>Duration (ms)
-                <input type="number" min="100" value="${trigger.durationMs}"
-                    onchange="updateTrigger(${trigger.id},'durationMs',parseInt(this.value))">
-            </label>
-        </div>
-        <div class="affected-pids">
-            <span class="affected-label">Affected PIDs:</span>
-            <div class="checkbox-grid">
-                ${checkboxes || '<span class="empty-hint">No other sensors in schedule.</span>'}
+        <div class="card-body">
+            <div class="row g-3 mb-3">
+                <div class="col-sm-6 col-md-3">
+                    <label class="form-label fw-semibold small mb-1">Watched PID</label>
+                    <select class="form-select form-select-sm" onchange="updateTrigger(${trigger.id},'watchedPid',this.value)">${watchedOpts}</select>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <label class="form-label fw-semibold small mb-1">Direction</label>
+                    <select class="form-select form-select-sm" onchange="updateTrigger(${trigger.id},'direction',this.value)">${dirOpts}</select>
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <label class="form-label fw-semibold small mb-1">Delta Threshold</label>
+                    <input type="number" min="0.01" step="any" value="${trigger.deltaThreshold}"
+                        class="form-control form-control-sm"
+                        onchange="updateTrigger(${trigger.id},'deltaThreshold',parseFloat(this.value))">
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <label class="form-label fw-semibold small mb-1">Duration (ms)</label>
+                    <input type="number" min="100" value="${trigger.durationMs}"
+                        class="form-control form-control-sm"
+                        onchange="updateTrigger(${trigger.id},'durationMs',parseInt(this.value))">
+                </div>
+            </div>
+            <div>
+                <span class="fw-semibold small">Affected PIDs:</span>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    ${checkboxes || '<span class="text-muted fst-italic small">No other sensors in schedule.</span>'}
+                </div>
             </div>
         </div>
     </div>`;
@@ -362,7 +376,6 @@ async function saveSchedule() {
     };
 
     const fb = document.getElementById('save-feedback');
-    fb.className = 'feedback';
     try {
         const res = await fetch('/api/schedule', {
             method: 'POST',
@@ -371,18 +384,17 @@ async function saveSchedule() {
         });
         if (res.ok) {
             fb.textContent = '✓ Schedule saved and applied.';
-            fb.classList.add('feedback-success');
+            fb.className = 'alert alert-success';
         } else {
             const err = await res.json().catch(() => ({}));
             fb.textContent = `✗ ${err.error ?? 'Failed to save.'}`;
-            fb.classList.add('feedback-error');
+            fb.className = 'alert alert-danger';
         }
     } catch {
         fb.textContent = '✗ Network error.';
-        fb.classList.add('feedback-error');
+        fb.className = 'alert alert-danger';
     }
-    fb.classList.remove('hidden');
-    setTimeout(() => fb.classList.add('hidden'), 4000);
+    setTimeout(() => fb.classList.add('d-none'), 4000);
 }
 
 // ── Init ──────────────────────────────────────────────────────────────────────

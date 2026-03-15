@@ -2,30 +2,38 @@
 @model DotNetObd.Api.Pages.ConfigurationModel
 @{
     ViewData["Title"] = "Configuration";
-    var statusClass = Model.ConnectionStatus.ToString().ToLower();
+    var badgeClass = Model.ConnectionStatus switch {
+        ConnectionStatus.Connected    => "bg-success",
+        ConnectionStatus.Connecting   => "bg-warning text-dark",
+        ConnectionStatus.Reconnecting => "bg-danger",
+        _                             => "bg-secondary"
+    };
 }
 
-<h1>Configuration</h1>
+<h1 class="mb-4">Configuration</h1>
 
-<section>
-    <h2>Connection</h2>
-    <dl>
-        <dt>Status</dt>
-        <dd><span class="badge badge-@statusClass">@Model.ConnectionStatus</span></dd>
+<div class="card mb-4">
+    <div class="card-header"><h5 class="mb-0">Connection</h5></div>
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-3">Status</dt>
+            <dd class="col-sm-9"><span class="badge @badgeClass">@Model.ConnectionStatus</span></dd>
 
-        <dt>Last Connected</dt>
-        <dd>@(Model.LastConnectedAt?.ToString("u") ?? "Never")</dd>
-    </dl>
-</section>
+            <dt class="col-sm-3">Last Connected</dt>
+            <dd class="col-sm-9">@(Model.LastConnectedAt?.ToString("u") ?? "Never")</dd>
+        </dl>
+    </div>
+</div>
 
-<section>
-    <h2>Adapter Settings</h2>
-    <dl>
-        <dt>Serial Port</dt>
-        <dd>@Model.Options.SerialPort</dd>
+<div class="card">
+    <div class="card-header"><h5 class="mb-0">Adapter Settings</h5></div>
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-3">Serial Port</dt>
+            <dd class="col-sm-9"><code>@Model.Options.SerialPort</code></dd>
 
-        <dt>Baud Rate</dt>
-        <dd>@Model.Options.BaudRate</dd>
-    </dl>
-</section>
-
+            <dt class="col-sm-3">Baud Rate</dt>
+            <dd class="col-sm-9">@Model.Options.BaudRate</dd>
+        </dl>
+    </div>
+</div>

@@ -2,19 +2,24 @@
 @model DotNetObd.Api.Pages.IndexModel
 @{
     ViewData["Title"] = "Dashboard";
-    var statusClass = Model.Snapshot.ConnectionStatus.ToString().ToLower();
+    var badgeClass = Model.Snapshot.ConnectionStatus switch {
+        ConnectionStatus.Connected    => "bg-success",
+        ConnectionStatus.Connecting   => "bg-warning text-dark",
+        ConnectionStatus.Reconnecting => "bg-danger",
+        _                             => "bg-secondary"
+    };
 }
 
-<div class="page-header">
-    <h1>Dashboard</h1>
-    <div class="status-bar">
-        <span id="connection-status" class="badge badge-@statusClass">@Model.Snapshot.ConnectionStatus</span>
-        <span class="timestamp">@Model.Snapshot.TimestampMs ms</span>
+<div class="d-flex align-items-baseline justify-content-between flex-wrap gap-2 mb-3">
+    <h1 class="mb-0">Dashboard</h1>
+    <div class="d-flex align-items-center gap-3">
+        <span id="connection-status" class="badge @badgeClass">@Model.Snapshot.ConnectionStatus</span>
+        <span class="text-muted small" id="timestamp">@Model.Snapshot.TimestampMs ms</span>
     </div>
 </div>
 
-<table>
-    <thead>
+<table class="table table-striped table-bordered table-hover">
+    <thead class="table-dark">
         <tr>
             <th>PID</th>
             <th>Name</th>
@@ -35,6 +40,12 @@
 
 @section Scripts {
     <script>
+        const STATUS_BADGE = {
+            'connected':    'badge bg-success',
+            'connecting':   'badge bg-warning text-dark',
+            'reconnecting': 'badge bg-danger'
+        };
+
         async function refresh() {
             try {
                 const res = await fetch('/obd/snapshot');
@@ -43,9 +54,9 @@
 
                 const badge = document.getElementById('connection-status');
                 badge.textContent = data.connectionStatus;
-                badge.className = 'badge badge-' + data.connectionStatus.toLowerCase();
+                badge.className = STATUS_BADGE[data.connectionStatus.toLowerCase()] ?? 'badge bg-secondary';
 
-                document.querySelector('.timestamp').textContent = data.timestampMs + ' ms';
+                document.getElementById('timestamp').textContent = data.timestampMs + ' ms';
 
                 document.getElementById('values-body').innerHTML =
                     Object.entries(data.values).map(([pid, val]) => `
@@ -61,4 +72,3 @@
         setInterval(refresh, 1000);
     </script>
 }
-
