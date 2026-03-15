@@ -17,6 +17,21 @@
                 <h2 class="mb-0">Groups</h2>
                 <button class="btn btn-outline-secondary" onclick="addGroup()">+ Add Group</button>
             </div>
+            <details class="mb-3">
+                <summary class="btn btn-outline-secondary">💡 Hint</summary>
+                <div class="card card-body py-2 px-3 mt-2 hint-body">
+                    <div class="d-flex gap-4 flex-wrap align-items-center">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="sensor-chip ecu-chip" style="cursor:default">Engine RPM <span class="opacity-75 small ms-1">0C</span></span>
+                            <span class="text-muted">ECU sensor — read directly from the vehicle</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="sensor-chip calc-chip" style="cursor:default">Fuel Flow <span class="opacity-75 small ms-1">CALC</span></span>
+                            <span class="text-muted">Calculated — derived from other sensors</span>
+                        </div>
+                    </div>
+                </div>
+            </details>
             <div id="groups-container"></div>
         </section>
     </div>
@@ -26,6 +41,19 @@
                 <h2 class="mb-0">Triggers</h2>
                 <button class="btn btn-outline-secondary" id="add-trigger-btn" onclick="addTrigger()">+ Add Trigger</button>
             </div>
+            <details class="mb-3">
+                <summary class="btn btn-outline-secondary">💡 What are triggers?</summary>
+                <div class="card card-body py-2 px-3 mt-2 hint-body">
+                    <p class="mb-2 text-muted">Triggers watch a sensor for a significant change and temporarily boost the polling rate of a set of <em>affected sensors</em>.</p>
+                    <ul class="mb-0 text-muted ps-3">
+                        <li><strong class="text-body">Watched PID</strong> — the sensor monitored for changes.</li>
+                        <li><strong class="text-body">Direction</strong> — whether an increase, decrease, or any change fires the trigger.</li>
+                        <li><strong class="text-body">Delta Threshold</strong> — minimum change magnitude required to fire.</li>
+                        <li><strong class="text-body">Duration</strong> — how long the boosted polling rate is held after firing.</li>
+                        <li><strong class="text-body">Affected PIDs</strong> — sensors whose polling is boosted; click chips to toggle.</li>
+                    </ul>
+                </div>
+            </details>
             <div id="triggers-container"></div>
         </section>
     </div>
@@ -161,6 +189,7 @@ function toggleAffectedPid(triggerId, code) {
     t.affectedPids = t.affectedPids.includes(code)
         ? t.affectedPids.filter(c => c !== code)
         : [...t.affectedPids, code];
+    render();
 }
 
 // ── Drag-and-drop ────────────────────────────────────────────────────────────
@@ -252,14 +281,14 @@ function renderGroup(group) {
     const warnings = getDobd001Warnings(group);
 
     const chips = group.pids.map(pid => `
-        <span class="badge text-bg-${pid.isCalculated ? 'info' : 'primary'} pid-chip"
+        <span class="sensor-chip ${pid.isCalculated ? 'calc-chip' : 'ecu-chip'}"
              draggable="true"
              ondragstart="onDragStart(event,${group.id},'${pid.code}')"
              ondragover="onDragOver(event)"
              ondrop="onDropOnPid(event,${group.id},'${pid.code}')">
             ${pid.name}
-            <span class="ms-1 opacity-75 small">${pid.code}</span>
-            <button class="chip-remove ms-1" onclick="removePidFromGroup(${group.id},'${pid.code}')">×</button>
+            <span class="opacity-75 small ms-1">${pid.code}</span>
+            <span class="chip-remove" onclick="removePidFromGroup(${group.id},'${pid.code}')">×</span>
         </span>`).join('');
 
     const warn = warnings.length
@@ -320,17 +349,16 @@ function renderTrigger(trigger, scheduled) {
                 </option>`;
     }).join('');
 
-    const checkboxes = scheduled
+    const affectChips = scheduled
         .filter(p => p.code !== trigger.watchedPid)
-        .map(p => `
-            <div class="form-check form-check-inline">
-                <input class="form-check-input" type="checkbox" id="aff-${trigger.id}-${p.code}"
-                    ${trigger.affectedPids.includes(p.code) ? 'checked' : ''}
-                    onchange="toggleAffectedPid(${trigger.id},'${p.code}')">
-                <label class="form-check-label" for="aff-${trigger.id}-${p.code}">
-                    ${p.name} <span class="text-muted small">${p.code}</span>
-                </label>
-            </div>`).join('');
+        .map(p => {
+            const selected = trigger.affectedPids.includes(p.code);
+            const typeClass = p.isCalculated ? 'calc-chip' : 'ecu-chip';
+            return `<span class="sensor-chip ${selected ? typeClass : 'unselected'}"
+                         onclick="toggleAffectedPid(${trigger.id},'${p.code}')">
+                        ${p.name}<span class="opacity-75 small ms-1">${p.code}</span>
+                    </span>`;
+        }).join('');
 
     return `
     <div class="card mb-3">
@@ -362,9 +390,9 @@ function renderTrigger(trigger, scheduled) {
                 </div>
             </div>
             <div>
-                <span class="fw-semibold small">Affected PIDs:</span>
+                <span class="fw-semibold small">Affected PIDs <span class="text-muted fw-normal">(click to toggle)</span>:</span>
                 <div class="d-flex flex-wrap gap-2 mt-2">
-                    ${checkboxes || '<span class="text-muted fst-italic small">No other sensors in schedule.</span>'}
+                    ${affectChips || '<span class="text-muted fst-italic small">No other sensors in schedule.</span>'}
                 </div>
             </div>
         </div>
