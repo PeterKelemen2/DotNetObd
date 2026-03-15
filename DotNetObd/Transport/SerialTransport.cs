@@ -5,16 +5,22 @@ namespace DotNetObd.Transport;
 
 using System.IO.Ports;
 
+/// <summary>
+/// <see cref="ITransport"/> implementation backed by a serial port (RS-232 or Bluetooth SPP via rfcomm).
+/// </summary>
 public class SerialTransport : ITransport
 {
     private readonly SerialPort _port;
 
+    /// <param name="portName">Serial port name, e.g. <c>/dev/rfcomm0</c> or <c>COM3</c>.</param>
+    /// <param name="baudRate">Baud rate. Most ELM327 adapters default to 38400 or 115200.</param>
     public SerialTransport(string portName, int baudRate = 38400)
     {
         _port = new SerialPort(portName, baudRate);
         _port.NewLine = "\r";
     }
 
+    /// <inheritdoc/>
     public Task ConnectAsync()
     {
         try
@@ -38,6 +44,7 @@ public class SerialTransport : ITransport
         }
     }
 
+    /// <inheritdoc/>
     public Task WriteAsync(string data)
     {
         try
@@ -55,6 +62,7 @@ public class SerialTransport : ITransport
         }
     }
 
+    /// <inheritdoc/>
     public async Task<string> ReadAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -92,6 +100,7 @@ public class SerialTransport : ITransport
         }
     }
 
+    /// <inheritdoc/>
     public void Dispose()
     {
         _port?.Dispose();

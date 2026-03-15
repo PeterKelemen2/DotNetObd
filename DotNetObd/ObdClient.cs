@@ -6,15 +6,22 @@ using DotNetObd.Transport;
 
 namespace DotNetObd;
 
-public class ObdClient
+/// <summary>
+/// Low-level OBD-II client. Wraps the ELM327 adapter and exposes typed PID queries.
+/// For most use cases prefer <see cref="DotNetObd.Services.ObdService"/>.
+/// </summary>
+public class ObdClient : IDisposable
 {
     private readonly Elm327Client _elm;
 
+    /// <param name="transport">The transport layer to communicate with the ELM327 adapter.</param>
     public ObdClient(ITransport transport)
     {
         _elm = new Elm327Client(transport);
     }
 
+    /// <summary>Initialises the ELM327 adapter and opens the transport connection.</summary>
+    /// <exception cref="TransportException">Thrown when the connection cannot be opened.</exception>
     public async Task ConnectAsync()
     {
         try
@@ -31,14 +38,21 @@ public class ObdClient
         }
     }
 
-    public async Task<Elm327Response?> QueryRawAsync(string command)
+    /// <summary>Sends a raw command string and returns the unparsed response.</summary>
+    public async Task<string> QueryRawAsync(string command)
     {
         var response = await _elm.SendCommandAsync(command);
-
-        return response;
+        return string.Join("\n", response.DataLines);
     }
 
-    public async Task<object?> QueryPidAsync(IObdPid pid, bool printRaw = false)
+    /// <summary>
+    /// Queries a single PID from the ECU and returns its decoded value.
+    /// </summary>
+    /// <param name="pid">The PID to query.</param>
+    /// <param name="printRaw">When <c>true</c>, prints the raw ELM327 response to the console.</param>
+    /// <returns>The decoded value, or <c>null</c> if the ECU returned NO DATA.</returns>
+    /// <exception cref="PidException">Thrown on decode failure or ECU error.</exception>
+    public async Task<object?> QueryPidAsync(IEcuPid pid, bool printRaw = false)
     {
         try
         {
@@ -75,6 +89,14 @@ public class ObdClient
         }
     }
     
+    /// <summary>
+    /// Queries multiple same-mode PIDs in a single ELM327 command and returns their decoded values.
+    /// All PIDs must share the same mode byte.
+    /// </summary>
+    /// <param name="pids">One or more PIDs to query.</param>
+    /// <returns>A dictionary mapping each PID to its decoded value (or <c>null</c> if unavailable).</returns>
+    /// <exception cref="ArgumentException">Thrown when no PIDs are provided.</exception>
+    /// <exception cref="PidException">Thrown on ECU error.</exception>
     public async Task<Dictionary<ObdPid<T>, T?>> QueryPidsAsync<T>(params ObdPid<T>[] pids) where T : struct
     {
         if (pids.Length == 0)
@@ -102,43 +124,56 @@ public class ObdClient
             if (response.IsError)
                 throw new Elm327Exception(response.ErrorMessage ?? "Multi-PID query error");
 
-            // Parse raw hex
-            var bytes = ParseHex(response.DataLines.First());
+            // Build a lookup so we can match response lines to requested PIDs
+            var pidLookup = pids.ToDictionary(p => p.Pid.ToUpperInvariant());
 
-            int offset = 2; // skip Mode + PID byte for first PID
-
-            foreach (var pid in pids)
+            // ELM327 returns one line per PID (e.g. "41 0C 1A F8", "41 0D 32")
+            foreach (var line in response.DataLines)
             {
-                if (bytes.Length < offset + 1)
-                {
-                    results[pid] = null; // not enough data
-                    continue;
-                }
+                var bytes = ParseHex(line);
 
-                // Extract data bytes for this PID
-                int pidLength = 2; // default: 2 bytes, adjust if needed per PID
-                var dataBytes = bytes.Skip(offset).Take(pidLength).ToArray();
+                // Each line starts with: [mode response byte, pid byte, data bytes...]
+                if (bytes.Length < 3)
+                    continue;
+
+                var responsePidKey = bytes[1].ToString("X2");
+
+                if (!pidLookup.TryGetValue(responsePidKey, out var matchedPid))
+                    continue;
+
+                var dataBytes = bytes.Skip(2).ToArray();
 
                 try
                 {
-                    results[pid] = pid.Decoder(dataBytes);
+                    results[matchedPid] = matchedPid.Decoder(dataBytes);
                 }
                 catch
                 {
-                    results[pid] = null;
+                    results[matchedPid] = null;
                 }
+            }
 
-                offset += pidLength;
+            // Fill nulls for any PIDs that had no matching response line
+            foreach (var pid in pids)
+            {
+                if (!results.ContainsKey(pid))
+                    results[pid] = null;
             }
 
             return results;
         }
         catch (Elm327Exception ex)
         {
-            throw new Exception("Failed multi-PID query", ex);
+            throw new PidException(command, "Failed multi-PID query", ex);
         }
     }
     
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        _elm.Dispose();
+    }
+
     private static byte[] ParseHex(string hex)
     {
         hex = hex.Replace(" ", "").Trim();

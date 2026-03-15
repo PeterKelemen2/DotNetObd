@@ -1,11 +1,15 @@
 namespace DotNetObd.Obd.Models;
 
 
+/// <summary>
+/// A point-in-time snapshot of all scheduled PID values.
+/// </summary>
 public class PidSnapshot
 {
+    /// <summary>Elapsed milliseconds from the <see cref="System.Diagnostics.Stopwatch"/> at the time of the snapshot.</summary>
     public long TimestampMs { get; set; }
 
-    // Key: PID code, Value: (Name, Value)
+    /// <summary>Keyed by PID code. Each entry holds the PID name and its latest value (null if unavailable).</summary>
     public Dictionary<string, (string Name, double? Value)> Values { get; set; } = new();
 
     private int GetColumnWidth()
@@ -24,6 +28,7 @@ public class PidSnapshot
         return width;
     }
 
+    /// <summary>Prints a header row with PID names to the console.</summary>
     public void PrintHeader()
     {
         int width = GetColumnWidth();
@@ -35,6 +40,7 @@ public class PidSnapshot
         Console.WriteLine(line);
     }
 
+    /// <summary>Prints one data row with the current PID values to the console.</summary>
     public void PrintSnapshot()
     {
         int width = GetColumnWidth();

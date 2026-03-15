@@ -2,20 +2,30 @@
 
 namespace DotNetObd.Obd.Models;
 
-public class ObdPid<T> : IObdPid
+/// <summary>Represents an ECU-queried OBD-II PID with a typed decoder.</summary>
+public class ObdPid<T> : IEcuPid
 {
+    /// <inheritdoc/>
     public string Mode { get; }
+    /// <inheritdoc/>
     public string Pid { get; }
+    /// <inheritdoc/>
     public string Name { get; }
+    /// <summary>Typed decoder function applied to the raw ECU response bytes.</summary>
     public Func<byte[], T> Decoder { get; }
 
-    public ObdPid(string mode, string pid, string name ,Func<byte[], T> decoder)
+    /// <param name="mode">OBD-II mode byte (e.g. "01").</param>
+    /// <param name="pid">PID code (e.g. "0C").</param>
+    /// <param name="name">Human-readable name.</param>
+    /// <param name="decoder">Function to decode raw ECU bytes into a value.</param>
+    public ObdPid(string mode, string pid, string name, Func<byte[], T> decoder)
     {
         Mode = mode;
         Pid = pid;
         Name = name;
         Decoder = decoder;
     }
-    
+
+    /// <inheritdoc/>
     public object Decode(byte[] bytes) => Decoder(bytes)!;
 }

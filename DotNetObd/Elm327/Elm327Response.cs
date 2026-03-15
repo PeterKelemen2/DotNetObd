@@ -1,6 +1,6 @@
 ﻿namespace DotNetObd.Elm327;
 
-public class Elm327Response
+internal class Elm327Response
 {
     public List<string> DataLines { get; } = new();
     public bool IsNoData { get; init; }

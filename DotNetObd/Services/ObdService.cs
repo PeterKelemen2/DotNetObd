@@ -6,36 +6,33 @@ using DotNetObd.Transport;
 
 namespace DotNetObd.Services;
 
-public sealed class ObdService
+/// <summary>
+/// High-level OBD-II service. Manages connection, PID caching, and the polling scheduler.
+/// Create an instance via <see cref="CreateAsync"/>.
+/// </summary>
+public sealed class ObdService : IDisposable
 {
-    private static ObdService? _instance;
-    public static ObdService Instance => 
-        _instance ?? throw new InvalidOperationException("ObdService not initialized. Call InitializeAsync first.");
-
-    private ObdClient? _client;
+    private readonly ObdClient _client;
 
     // Stores the latest PID values
     private readonly Dictionary<string, double?> _latestValues = new();
     private readonly Dictionary<int, long> _lastQueried = new();
 
-    private ObdService() { }
+    private ObdService(ObdClient client)
+    {
+        _client = client;
+    }
 
     /// <summary>
-    /// Controlled initialization
+    /// Creates and connects a new <see cref="ObdService"/> instance.
     /// </summary>
-    public static async Task InitializeAsync(ITransport transport)
+    public static async Task<ObdService> CreateAsync(ITransport transport)
     {
         Console.WriteLine("Initializing OBD Service...");
-        
-        if (_instance != null)
-            throw new InvalidOperationException("ObdService already initialized.");
-
-        var service = new ObdService();
-        service._client = new ObdClient(transport);
-        await service._client.ConnectAsync();
-        _instance = service;
-        
+        var client = new ObdClient(transport);
+        await client.ConnectAsync();
         Console.WriteLine("OBD Service Initialized!");
+        return new ObdService(client);
     }
 
     /// <summary>
@@ -43,9 +40,6 @@ public sealed class ObdService
     /// </summary>
     public async Task<double?> QueryAsync(IObdPid pid)
     {
-        if (_client == null)
-            throw new InvalidOperationException("OBD service not initialized.");
-
         double? value;
 
         switch (pid)
@@ -55,32 +49,33 @@ public sealed class ObdService
                 value = calcPid.Decoder(_latestValues);
                 break;
 
-            default:
+            case IEcuPid ecuPid:
                 // Standard PID queries the car
-                var raw = await _client.QueryPidAsync(pid);
+                var raw = await _client.QueryPidAsync(ecuPid);
                 value = raw == null ? null : Convert.ToDouble(raw);
                 break;
+
+            default:
+                throw new InvalidOperationException($"Unsupported PID type: {pid.GetType().Name}");
         }
 
-        // Store in cache if there is value
+        // Store in cache if there is a value
         if (value.HasValue)
-        {
             _latestValues[pid.Pid] = value;
-        }
+
         return value ?? (_latestValues.TryGetValue(pid.Pid, out var cached) ? cached : null);
-        
     }
-    
+
     /// <summary>
-    /// Get the last known value of a PID (without querying ECU)
+    /// Get the last known value of a PID (without querying ECU).
     /// </summary>
     public double? GetLastValue(string pid) => _latestValues.TryGetValue(pid, out var val) ? val : null;
-    
+
     /// <summary>
-    /// Polls the schedule once, respecting intervals.
+    /// Polls the schedule once, respecting each group's interval.
     /// </summary>
     public async Task<PidSnapshot> PollSchedulerAsync(
-        PidSchedule schedule, 
+        PidSchedule schedule,
         Stopwatch stopwatch,
         bool forceQueryAll = false)
     {
@@ -95,12 +90,8 @@ public sealed class ObdService
 
         // Prefill snapshot with cached values for all PIDs
         foreach (var group in schedule.Groups)
-        {
             foreach (var pid in group.Value)
-            {
                 snapshot.Values[pid.Pid] = (pid.Name, GetLastValue(pid.Pid));
-            }
-        }
 
         // Iterate over schedule groups
         foreach (var group in schedule.Groups)
@@ -115,19 +106,28 @@ public sealed class ObdService
                     try
                     {
                         var value = await QueryAsync(pid);
-                        snapshot.Values[pid.Pid] = (pid.Name, value); // update snapshot
+                        snapshot.Values[pid.Pid] = (pid.Name, value);
                     }
                     catch (PidException)
                     {
                         // leave previous value in snapshot (prefilled)
                     }
+                    catch (TransportException)
+                    {
+                        // leave previous value; caller can decide to abort if needed
+                    }
                 }
 
                 _lastQueried[interval] = now;
             }
-            // else: keep the prefilled cached values in snapshot
         }
 
         return snapshot;
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        _client.Dispose();
     }
 }

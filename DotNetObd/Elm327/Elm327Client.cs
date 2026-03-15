@@ -3,7 +3,7 @@ using DotNetObd.Transport;
 
 namespace DotNetObd.Elm327;
 
-public class Elm327Client
+internal class Elm327Client : IDisposable
 {
     private readonly ITransport _transport;
 
@@ -11,11 +11,11 @@ public class Elm327Client
     [
         "ATZ",    // Reset ELM327 adapter to default state
         "ATE0",   // Echo off – commands sent to ELM327 are not echoed back
-        "ATL0",   // Linefeeds off – responses won’t include linefeed characters
+        "ATL0",   // Linefeeds off – responses won't include linefeed characters
         "ATS0",   // Spaces off – remove extra spaces in response for faster parsing
         "ATH0",   // Headers off – suppress protocol headers in responses
-        "ATSP0",  // Auto protocol – automatically detect the car’s OBD protocol
-        "ATAT0",  // Adaptive timing off – disables ELM’s automatic delay between commands
+        "ATSP0",  // Auto protocol – automatically detect the car's OBD protocol
+        "ATAT1",  // Adaptive timing on – ELM327 automatically adjusts response wait time
         "ATST0A"  // Timeout setting – sets ECU response timeout to 0x0A (10*4ms = 40ms)
     ];
 
@@ -32,13 +32,13 @@ public class Elm327Client
 
         foreach (var command in InitCommands)
         {
-            await SendCommandAsync(command, printRaw:true);
+            await SendCommandAsync(command, printRaw: true);
 
             if (command == "ATZ")
                 await Task.Delay(1000);
         }
     }
-    
+
     public async Task<Elm327Response> SendCommandAsync(string command, bool printRaw = false)
     {
         try
@@ -46,20 +46,16 @@ public class Elm327Client
             await _transport.WriteAsync(command);
 
             var raw = await _transport.ReadAsync();
-            
-            if (printRaw) Console.WriteLine($"RAW: [{raw.Replace("\r","\\r").Replace("\n","\\n")}]");
+
+            if (printRaw) Console.WriteLine($"RAW: [{raw.Replace("\r", "\\r").Replace("\n", "\\n")}]");
 
             var response = Elm327Parser.Parse(command, raw);
 
             if (response.IsError)
                 throw new Elm327Exception($"ELM327 returned error for command {command}: {response.ErrorMessage}");
 
-            // Instead of throwing, just log and return
             if (response.IsNoData)
-            {
-                // Console.WriteLine($"Warning: PID {command} returned NO DATA");
                 return response; // caller can check IsNoData
-            }
 
             return response;
         }
@@ -71,5 +67,10 @@ public class Elm327Client
         {
             throw new TransportException("Transport I/O error.", ex);
         }
+    }
+
+    public void Dispose()
+    {
+        _transport.Dispose();
     }
 }

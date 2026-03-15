@@ -1,6 +1,6 @@
 ﻿namespace DotNetObd.Elm327;
 
-public static class Elm327Parser
+internal static class Elm327Parser
 {
     public static Elm327Response Parse(string command, string raw)
     {
@@ -41,8 +41,6 @@ public static class Elm327Parser
             if (line.StartsWith("SEARCHING"))
                 continue;
 
-            if (line == "NO DATA")
-                return new Elm327Response { IsNoData = true };
 
             if (line.Contains("UNABLE TO CONNECT"))
                 return new Elm327Response { IsError = true, ErrorMessage = "Unable to connect" };

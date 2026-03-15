@@ -4,10 +4,25 @@
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+
+        <!-- NuGet package metadata -->
+        <PackageId>DotNetObd</PackageId>
+        <Version>1.0.0</Version>
+        <Authors>PeterKelemen</Authors>
+        <Description>A .NET OBD-II library for communicating with ELM327 adapters over serial/Bluetooth. Supports standard PIDs, calculated PIDs, and a polling scheduler.</Description>
+        <PackageTags>obd obd2 elm327 automotive serial bluetooth can-bus</PackageTags>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <RepositoryType>git</RepositoryType>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
     </PropertyGroup>
 
     <ItemGroup>
-      <PackageReference Include="System.IO.Ports" Version="10.0.3" />
+        <None Include="..\README.md" Pack="true" PackagePath="\" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="System.IO.Ports" Version="10.0.3" />
     </ItemGroup>
 
 </Project>

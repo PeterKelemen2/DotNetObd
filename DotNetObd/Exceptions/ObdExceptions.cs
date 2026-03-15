@@ -5,13 +5,11 @@
     /// </summary>
     public class ObdException : Exception
     {
-        public ObdException(string message) : base(message)
-        {
-        }
-
-        public ObdException(string message, Exception inner) : base(message, inner)
-        {
-        }
+        /// <param name="message">Error message.</param>
+        public ObdException(string message) : base(message) { }
+        /// <param name="message">Error message.</param>
+        /// <param name="inner">The exception that caused this one.</param>
+        public ObdException(string message, Exception inner) : base(message, inner) { }
     }
 
     /// <summary>
@@ -19,13 +17,11 @@
     /// </summary>
     public class TransportException : ObdException
     {
-        public TransportException(string message) : base(message)
-        {
-        }
-
-        public TransportException(string message, Exception inner) : base(message, inner)
-        {
-        }
+        /// <param name="message">Error message.</param>
+        public TransportException(string message) : base(message) { }
+        /// <param name="message">Error message.</param>
+        /// <param name="inner">The exception that caused this one.</param>
+        public TransportException(string message, Exception inner) : base(message, inner) { }
     }
 
     /// <summary>
@@ -33,13 +29,11 @@
     /// </summary>
     public class Elm327Exception : ObdException
     {
-        public Elm327Exception(string message) : base(message)
-        {
-        }
-
-        public Elm327Exception(string message, Exception inner) : base(message, inner)
-        {
-        }
+        /// <param name="message">Error message.</param>
+        public Elm327Exception(string message) : base(message) { }
+        /// <param name="message">Error message.</param>
+        /// <param name="inner">The exception that caused this one.</param>
+        public Elm327Exception(string message, Exception inner) : base(message, inner) { }
     }
 
     /// <summary>
@@ -47,16 +41,16 @@
     /// </summary>
     public class PidException : ObdException
     {
+        /// <summary>The PID code that triggered this exception.</summary>
         public string? Pid { get; }
 
-        public PidException(string pid, string message) : base(message)
-        {
-            Pid = pid;
-        }
+        /// <param name="pid">The PID code that triggered this exception.</param>
+        /// <param name="message">Error message.</param>
+        public PidException(string pid, string message) : base(message) { Pid = pid; }
+        /// <param name="pid">The PID code that triggered this exception.</param>
+        /// <param name="message">Error message.</param>
+        /// <param name="inner">The exception that caused this one.</param>
+        public PidException(string pid, string message, Exception inner) : base(message, inner) { Pid = pid; }
 
-        public PidException(string pid, string message, Exception inner) : base(message, inner)
-        {
-            Pid = pid;
-        }
     }
 }

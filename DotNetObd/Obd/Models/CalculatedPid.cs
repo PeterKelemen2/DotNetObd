@@ -1,23 +1,25 @@
-using DotNetObd.Exceptions;
 using DotNetObd.Obd.Interfaces;
 
 namespace DotNetObd.Obd.Models;
 
 /// <summary>
-/// Represents a PID that calculates its value from existing sensor results,
-/// rather than querying the ECU.
+/// Represents a PID that derives its value from already-cached sensor readings
+/// rather than querying the ECU directly.
 /// </summary>
-
 public class CalculatedPid<T> : IObdPid where T : struct
 {
-    public string Mode => throw new NotSupportedException("Calculated PIDs do not have a mode.");
+    /// <inheritdoc/>
     public string Pid { get; }
+    /// <inheritdoc/>
     public string Name { get; }
-    public object Decode(byte[] bytes) => throw new NotSupportedException("Calculated PIDs cannot decode bytes.");
 
+    /// <summary>Function that computes the value from the current sensor cache.</summary>
     public Func<Dictionary<string, double?>, T?> Decoder { get; }
 
-    public CalculatedPid(string pid,string name , Func<Dictionary<string, double?>, T?> decoder)
+    /// <param name="pid">Unique PID code used as a cache key.</param>
+    /// <param name="name">Human-readable name.</param>
+    /// <param name="decoder">Function that computes the value from the current sensor cache.</param>
+    public CalculatedPid(string pid, string name, Func<Dictionary<string, double?>, T?> decoder)
     {
         Pid = pid;
         Name = name;

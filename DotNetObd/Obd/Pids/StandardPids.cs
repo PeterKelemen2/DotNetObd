@@ -4,23 +4,32 @@ namespace DotNetObd.Obd.Pids;
 
 using static ObdDecoders;
 
+/// <summary>
+/// Built-in OBD-II Mode 01 PIDs covering the most common sensor readings.
+/// </summary>
 public static class StandardPids
 {
-    public static readonly ObdPid<int> EngineRpm =
-        new ("01", "0C", "RPM",bytes => TwoBytes(bytes, scale: 0.25));
+    /// <summary>Engine speed. Formula: (256A+B)/4. Unit: RPM.</summary>
+    public static readonly ObdPid<float> EngineRpm =
+        new("01", "0C", "RPM", bytes => FloatTwoBytes(bytes, scale: 0.25));
 
+    /// <summary>Vehicle speed. Unit: km/h.</summary>
     public static readonly ObdPid<float> VehicleSpeed =
-        new("01", "0D", "Speed",bytes => Float(bytes));
+        new("01", "0D", "Speed", bytes => Float(bytes));
 
+    /// <summary>Engine coolant temperature. Formula: A-40. Unit: °C.</summary>
     public static readonly ObdPid<int> CoolantTemp =
-        new ("01", "05","Coolant Temp", bytes => SingleByte(bytes, offset: -40));
+        new("01", "05", "Coolant Temp", bytes => SingleByte(bytes, offset: -40));
 
+    /// <summary>Throttle position. Unit: % (0–100).</summary>
     public static readonly ObdPid<float> ThrottlePosition =
-        new("01", "11", "Throttle",bytes => Float(bytes, scale: 100f / 255f));
+        new("01", "11", "Throttle", bytes => Float(bytes, scale: 100f / 255f));
 
+    /// <summary>Calculated engine load. Unit: % (0–100).</summary>
     public static readonly ObdPid<float> EngineLoad =
-        new("01", "04", "Engine Load",bytes => Float(bytes, scale: 100f / 255f));
+        new("01", "04", "Engine Load", bytes => Float(bytes, scale: 100f / 255f));
 
+    /// <summary>Mass air flow rate. Unit: g/s.</summary>
     public static readonly ObdPid<float> MassAirFlow =
-        new ("01", "10", "MAF",bytes => FloatTwoBytes(bytes, scale: 0.01f)); // grams/sec
+        new("01", "10", "MAF", bytes => FloatTwoBytes(bytes, scale: 0.01f));
 }
