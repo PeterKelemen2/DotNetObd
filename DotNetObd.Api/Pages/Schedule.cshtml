@@ -30,6 +30,7 @@
 <script>
 // ── Seed data from server ────────────────────────────────────────────────────
 const ALL_PIDS = @Html.Raw(Model.AllPidsJson);
+console.log(ALL_PIDS);
 const INITIAL  = @Html.Raw(Model.ScheduleJson);
 
 // ── State ────────────────────────────────────────────────────────────────────
@@ -70,9 +71,9 @@ function getBlockedDirections(triggerId, watchedPid) {
         .filter(t => t.id !== triggerId && t.watchedPid === watchedPid)
         .map(t => t.direction);
     const blocked = new Set(dirs);
-    if (dirs.includes('Any'))                              { blocked.add('Increase'); blocked.add('Decrease'); }
+    if (dirs.includes('Any')) { blocked.add('Increase'); blocked.add('Decrease'); }
     if (dirs.includes('Increase') && dirs.includes('Decrease')) blocked.add('Any');
-    if (dirs.includes('Any'))                              blocked.add('Any');
+    if (dirs.includes('Any')) blocked.add('Any');
     return blocked;
 }
 
@@ -206,20 +207,20 @@ function showDropdown(groupId) {
 }
 
 function hideDropdown(groupId) {
-    document.getElementById(`dropdown-${groupId}`)?.classList.add('d-none');
+    document.getElementById(`dropdown-${groupId}`)?.classList.remove('show');
 }
 
 function renderDropdown(groupId, query) {
     const el = document.getElementById(`dropdown-${groupId}`);
     if (!el) return;
     const results = getAvailablePids(groupId, query);
-    if (!results.length || !query) { el.classList.add('d-none'); return; }
+    if (!results.length || !query) { el.classList.remove('show'); return; }
     el.innerHTML = results.map(p =>
         `<button class="dropdown-item" type="button" onmousedown="addPidToGroup(${groupId},'${p.code}')">
             ${p.name} <span class="text-muted small">${p.code}</span>
          </button>`
     ).join('');
-    el.classList.remove('d-none');
+    el.classList.add('show');
 }
 
 // ── Rendering ────────────────────────────────────────────────────────────────
@@ -280,7 +281,7 @@ function renderGroup(group) {
                     oninput="onSearchInput(${group.id}, this.value)"
                     onfocus="showDropdown(${group.id})"
                     onblur="setTimeout(() => hideDropdown(${group.id}), 150)">
-                <div id="dropdown-${group.id}" class="dropdown-menu w-100 d-none overflow-auto" style="max-height:200px;"></div>
+                <div id="dropdown-${group.id}" class="dropdown-menu w-100 overflow-auto" style="max-height:200px;"></div>
             </div>
         </div>
     </div>`;
