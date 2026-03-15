@@ -1,0 +1,402 @@
+@page
+@model DotNetObd.Api.Pages.ScheduleModel
+@{
+    ViewData["Title"] = "Schedule Builder";
+}
+
+<div class="page-header">
+    <h1>Schedule Builder</h1>
+    <button class="btn btn-primary" onclick="saveSchedule()">Save Schedule</button>
+</div>
+<div id="save-feedback" class="feedback hidden"></div>
+
+<section>
+    <div class="section-header">
+        <h2>Groups</h2>
+        <button class="btn" onclick="addGroup()">+ Add Group</button>
+    </div>
+    <div id="groups-container"></div>
+</section>
+
+<section>
+    <div class="section-header">
+        <h2>Triggers</h2>
+        <button class="btn" id="add-trigger-btn" onclick="addTrigger()">+ Add Trigger</button>
+    </div>
+    <div id="triggers-container"></div>
+</section>
+
+@section Scripts {
+<script>
+// ── Seed data from server ────────────────────────────────────────────────────
+const ALL_PIDS = @Html.Raw(Model.AllPidsJson);
+const INITIAL  = @Html.Raw(Model.ScheduleJson);
+
+// ── State ────────────────────────────────────────────────────────────────────
+let nextId = 1;
+let state  = { groups: [], triggers: [] };
+let dragState = null;         // { groupId, code }
+let activeSearch = {};        // groupId → current query string
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+const uid = () => nextId++;
+
+function getAllAssignedCodes() {
+    return new Set(state.groups.flatMap(g => g.pids.map(p => p.code)));
+}
+
+function getScheduledPids() {
+    return state.groups.flatMap(g => g.pids);
+}
+
+function getAvailablePids(forGroupId, query) {
+    const groupCodes = new Set(
+        (state.groups.find(g => g.id === forGroupId)?.pids ?? []).map(p => p.code)
+    );
+    const otherAssigned = new Set(
+        state.groups.filter(g => g.id !== forGroupId).flatMap(g => g.pids.map(p => p.code))
+    );
+    const q = (query ?? '').toLowerCase();
+    return ALL_PIDS.filter(p => {
+        if (otherAssigned.has(p.code)) return false;
+        if (groupCodes.has(p.code))    return false;
+        if (!q) return true;
+        return p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q);
+    });
+}
+
+function getBlockedDirections(triggerId, watchedPid) {
+    const dirs = state.triggers
+        .filter(t => t.id !== triggerId && t.watchedPid === watchedPid)
+        .map(t => t.direction);
+    const blocked = new Set(dirs);
+    if (dirs.includes('Any'))                              { blocked.add('Increase'); blocked.add('Decrease'); }
+    if (dirs.includes('Increase') && dirs.includes('Decrease')) blocked.add('Any');
+    if (dirs.includes('Any'))                              blocked.add('Any');
+    return blocked;
+}
+
+function getDobd001Warnings(group) {
+    const assigned = getAllAssignedCodes();
+    return group.pids
+        .filter(p => p.isCalculated)
+        .flatMap(p => p.dependencyCodes
+            .filter(dep => !assigned.has(dep))
+            .map(dep => {
+                const d = ALL_PIDS.find(x => x.code === dep);
+                return `'${p.name}' depends on '${d ? d.name : dep}' (${dep}) which is not in any group.`;
+            }));
+}
+
+// ── Actions ──────────────────────────────────────────────────────────────────
+function addGroup() {
+    state.groups.push({ id: uid(), intervalMs: 1000, pids: [] });
+    render();
+}
+
+function removeGroup(id) {
+    const group = state.groups.find(g => g.id === id);
+    if (group) {
+        const removed = new Set(group.pids.map(p => p.code));
+        state.triggers = state.triggers.filter(t => !removed.has(t.watchedPid));
+        state.triggers.forEach(t => { t.affectedPids = t.affectedPids.filter(c => !removed.has(c)); });
+    }
+    state.groups = state.groups.filter(g => g.id !== id);
+    render();
+}
+
+function updateInterval(id, value) {
+    const g = state.groups.find(g => g.id === id);
+    if (g) g.intervalMs = Math.max(10, parseInt(value) || 10);
+}
+
+function addPidToGroup(groupId, code) {
+    const group = state.groups.find(g => g.id === groupId);
+    const pid   = ALL_PIDS.find(p => p.code === code);
+    if (group && pid) { group.pids.push(pid); activeSearch[groupId] = ''; }
+    render();
+}
+
+function removePidFromGroup(groupId, code) {
+    const group = state.groups.find(g => g.id === groupId);
+    if (group) group.pids = group.pids.filter(p => p.code !== code);
+    // Clean up triggers whose watched/affected PID is no longer scheduled anywhere
+    const stillScheduled = new Set(state.groups.flatMap(g => g.pids.map(p => p.code)));
+    if (!stillScheduled.has(code)) {
+        state.triggers = state.triggers.filter(t => t.watchedPid !== code);
+        state.triggers.forEach(t => { t.affectedPids = t.affectedPids.filter(c => c !== code); });
+    }
+    render();
+}
+
+function addTrigger() {
+    const first = getScheduledPids()[0];
+    if (!first) return;
+    state.triggers.push({ id: uid(), watchedPid: first.code, direction: 'Any',
+                          deltaThreshold: 100, durationMs: 2000, affectedPids: [] });
+    render();
+}
+
+function removeTrigger(id) {
+    state.triggers = state.triggers.filter(t => t.id !== id);
+    render();
+}
+
+function updateTrigger(id, field, value) {
+    const t = state.triggers.find(t => t.id === id);
+    if (!t) return;
+    t[field] = value;
+    if (field === 'watchedPid' || field === 'direction') render();
+}
+
+function toggleAffectedPid(triggerId, code) {
+    const t = state.triggers.find(t => t.id === triggerId);
+    if (!t) return;
+    t.affectedPids = t.affectedPids.includes(code)
+        ? t.affectedPids.filter(c => c !== code)
+        : [...t.affectedPids, code];
+}
+
+// ── Drag-and-drop ────────────────────────────────────────────────────────────
+function onDragStart(e, groupId, code) {
+    dragState = { groupId, code };
+    e.dataTransfer.effectAllowed = 'move';
+}
+function onDragOver(e) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }
+
+function onDropOnPid(e, toGroupId, beforeCode) {
+    e.preventDefault();
+    if (!dragState) return;
+    const { groupId: fromGroupId, code } = dragState;
+    dragState = null;
+    movePid(fromGroupId, toGroupId, code, beforeCode);
+}
+
+function onDropOnList(e, toGroupId) {
+    e.preventDefault();
+    if (!dragState) return;
+    const { groupId: fromGroupId, code } = dragState;
+    dragState = null;
+    movePid(fromGroupId, toGroupId, code, null);
+}
+
+function movePid(fromGroupId, toGroupId, code, beforeCode) {
+    const src = state.groups.find(g => g.id === fromGroupId);
+    const dst = state.groups.find(g => g.id === toGroupId);
+    if (!src || !dst || dst.pids.some(p => p.code === code && fromGroupId !== toGroupId)) return;
+
+    const pid = src.pids.find(p => p.code === code);
+    src.pids = src.pids.filter(p => p.code !== code);
+
+    const idx = beforeCode ? dst.pids.findIndex(p => p.code === beforeCode) : -1;
+    if (idx === -1) dst.pids.push(pid);
+    else            dst.pids.splice(idx, 0, pid);
+    render();
+}
+
+// ── Search ────────────────────────────────────────────────────────────────────
+function onSearchInput(groupId, value) {
+    activeSearch[groupId] = value;
+    renderDropdown(groupId, value);
+}
+
+function showDropdown(groupId) {
+    const q = activeSearch[groupId] ?? '';
+    if (q) renderDropdown(groupId, q);
+}
+
+function hideDropdown(groupId) {
+    document.getElementById(`dropdown-${groupId}`)?.classList.add('hidden');
+}
+
+function renderDropdown(groupId, query) {
+    const el = document.getElementById(`dropdown-${groupId}`);
+    if (!el) return;
+    const results = getAvailablePids(groupId, query);
+    if (!results.length || !query) { el.classList.add('hidden'); return; }
+    el.innerHTML = results.map(p =>
+        `<div class="dropdown-item" onmousedown="addPidToGroup(${groupId},'${p.code}')">
+            ${p.name} <span class="pid-code">${p.code}</span>
+         </div>`
+    ).join('');
+    el.classList.remove('hidden');
+}
+
+// ── Rendering ────────────────────────────────────────────────────────────────
+function render() {
+    renderGroups();
+    renderTriggers();
+}
+
+function renderGroups() {
+    const c = document.getElementById('groups-container');
+    if (!c) return;
+    c.innerHTML = state.groups.map(renderGroup).join('');
+
+    // Restore active search inputs
+    for (const [gid, query] of Object.entries(activeSearch)) {
+        const id = parseInt(gid);
+        if (!state.groups.find(g => g.id === id)) { delete activeSearch[gid]; continue; }
+        const input = document.getElementById(`search-${id}`);
+        if (input && query) { input.value = query; renderDropdown(id, query); }
+    }
+}
+
+function renderGroup(group) {
+    const warnings = getDobd001Warnings(group);
+
+    const chips = group.pids.map(pid => `
+        <div class="pid-chip${pid.isCalculated ? ' calculated' : ''}"
+             draggable="true"
+             ondragstart="onDragStart(event,${group.id},'${pid.code}')"
+             ondragover="onDragOver(event)"
+             ondrop="onDropOnPid(event,${group.id},'${pid.code}')">
+            <span class="chip-name">${pid.name}</span>
+            <span class="pid-code">${pid.code}</span>
+            <button class="chip-remove" onclick="removePidFromGroup(${group.id},'${pid.code}')">×</button>
+        </div>`).join('');
+
+    const warn = warnings.length
+        ? `<ul class="warning-list">${warnings.map(w => `<li>⚠ ${w}</li>`).join('')}</ul>`
+        : '';
+
+    return `
+    <div class="group-card">
+        <div class="group-header">
+            <label>Interval:
+                <input type="number" min="10" value="${group.intervalMs}" class="interval-input"
+                    onchange="updateInterval(${group.id}, this.value)"> ms
+            </label>
+            <button class="btn btn-danger btn-sm" onclick="removeGroup(${group.id})">Remove Group</button>
+        </div>
+        <div class="pid-list" ondragover="onDragOver(event)" ondrop="onDropOnList(event,${group.id})">
+            ${chips || '<span class="empty-hint">No sensors — search below to add.</span>'}
+        </div>
+        ${warn}
+        <div class="search-container">
+            <input type="text" id="search-${group.id}" class="search-input" placeholder="Search sensors…"
+                oninput="onSearchInput(${group.id}, this.value)"
+                onfocus="showDropdown(${group.id})"
+                onblur="setTimeout(() => hideDropdown(${group.id}), 150)">
+            <div id="dropdown-${group.id}" class="dropdown hidden"></div>
+        </div>
+    </div>`;
+}
+
+function renderTriggers() {
+    const c = document.getElementById('triggers-container');
+    if (!c) return;
+    const scheduled = getScheduledPids();
+    const btn = document.getElementById('add-trigger-btn');
+    if (btn) btn.disabled = !scheduled.length;
+
+    if (!scheduled.length && !state.triggers.length) {
+        c.innerHTML = '<p class="empty-hint">Add sensors to groups before configuring triggers.</p>';
+        return;
+    }
+    c.innerHTML = state.triggers.map(t => renderTrigger(t, scheduled)).join('');
+}
+
+function renderTrigger(trigger, scheduled) {
+    const blocked = getBlockedDirections(trigger.id, trigger.watchedPid);
+
+    const watchedOpts = scheduled.map(p =>
+        `<option value="${p.code}" ${p.code === trigger.watchedPid ? 'selected' : ''}>${p.name} (${p.code})</option>`
+    ).join('');
+
+    const dirOpts = ['Increase', 'Decrease', 'Any'].map(d => {
+        const conflict = blocked.has(d) && d !== trigger.direction;
+        return `<option value="${d}" ${d === trigger.direction ? 'selected' : ''} ${conflict ? 'disabled' : ''}>
+                    ${d}${conflict ? ' (conflict)' : ''}
+                </option>`;
+    }).join('');
+
+    const checkboxes = scheduled
+        .filter(p => p.code !== trigger.watchedPid)
+        .map(p => `
+            <label class="checkbox-label">
+                <input type="checkbox" ${trigger.affectedPids.includes(p.code) ? 'checked' : ''}
+                    onchange="toggleAffectedPid(${trigger.id},'${p.code}')">
+                ${p.name} <span class="pid-code">${p.code}</span>
+            </label>`).join('');
+
+    return `
+    <div class="trigger-card">
+        <div class="trigger-header">
+            <strong>Trigger</strong>
+            <button class="btn btn-danger btn-sm" onclick="removeTrigger(${trigger.id})">Remove</button>
+        </div>
+        <div class="trigger-fields">
+            <label>Watched PID
+                <select onchange="updateTrigger(${trigger.id},'watchedPid',this.value)">${watchedOpts}</select>
+            </label>
+            <label>Direction
+                <select onchange="updateTrigger(${trigger.id},'direction',this.value)">${dirOpts}</select>
+            </label>
+            <label>Delta Threshold
+                <input type="number" min="0.01" step="any" value="${trigger.deltaThreshold}"
+                    onchange="updateTrigger(${trigger.id},'deltaThreshold',parseFloat(this.value))">
+            </label>
+            <label>Duration (ms)
+                <input type="number" min="100" value="${trigger.durationMs}"
+                    onchange="updateTrigger(${trigger.id},'durationMs',parseInt(this.value))">
+            </label>
+        </div>
+        <div class="affected-pids">
+            <span class="affected-label">Affected PIDs:</span>
+            <div class="checkbox-grid">
+                ${checkboxes || '<span class="empty-hint">No other sensors in schedule.</span>'}
+            </div>
+        </div>
+    </div>`;
+}
+
+// ── Save ──────────────────────────────────────────────────────────────────────
+async function saveSchedule() {
+    const doc = {
+        groups:   state.groups.map(g => ({ intervalMs: g.intervalMs, pids: g.pids.map(p => p.code) })),
+        triggers: state.triggers.map(t => ({
+            watchedPid: t.watchedPid, deltaThreshold: t.deltaThreshold,
+            direction: t.direction, durationMs: t.durationMs, affectedPids: t.affectedPids
+        }))
+    };
+
+    const fb = document.getElementById('save-feedback');
+    fb.className = 'feedback';
+    try {
+        const res = await fetch('/api/schedule', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(doc)
+        });
+        if (res.ok) {
+            fb.textContent = '✓ Schedule saved and applied.';
+            fb.classList.add('feedback-success');
+        } else {
+            const err = await res.json().catch(() => ({}));
+            fb.textContent = `✗ ${err.error ?? 'Failed to save.'}`;
+            fb.classList.add('feedback-error');
+        }
+    } catch {
+        fb.textContent = '✗ Network error.';
+        fb.classList.add('feedback-error');
+    }
+    fb.classList.remove('hidden');
+    setTimeout(() => fb.classList.add('hidden'), 4000);
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+state.groups = (INITIAL.groups ?? []).map(g => ({
+    id: uid(),
+    intervalMs: g.intervalMs,
+    pids: g.pids.map(code => ALL_PIDS.find(p => p.code === code)).filter(Boolean)
+}));
+state.triggers = (INITIAL.triggers ?? []).map(t => ({
+    id: uid(), watchedPid: t.watchedPid, direction: t.direction,
+    deltaThreshold: t.deltaThreshold, durationMs: t.durationMs,
+    affectedPids: t.affectedPids ?? []
+}));
+render();
+</script>
+}
+

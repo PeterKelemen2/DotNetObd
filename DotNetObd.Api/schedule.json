@@ -1,0 +1,51 @@
+{
+  "groups": [
+    {
+      "intervalMs": 200,
+      "pids": [
+        "0C",
+        "0D"
+      ]
+    },
+    {
+      "intervalMs": 2000,
+      "pids": [
+        "05",
+        "04",
+        "11",
+        "10",
+        "FuelFlow"
+      ]
+    },
+    {
+      "intervalMs": 1000,
+      "pids": [
+        "FuelLPer100Km"
+      ]
+    }
+  ],
+  "triggers": [
+    {
+      "watchedPid": "0C",
+      "deltaThreshold": 600,
+      "direction": "Increase",
+      "durationMs": 3000,
+      "affectedPids": [
+        "10",
+        "11",
+        "04"
+      ]
+    },
+    {
+      "watchedPid": "0C",
+      "deltaThreshold": 500,
+      "direction": "Decrease",
+      "durationMs": 2000,
+      "affectedPids": [
+        "10",
+        "11",
+        "04"
+      ]
+    }
+  ]
+}

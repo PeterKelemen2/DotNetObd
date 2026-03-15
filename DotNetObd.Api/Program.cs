@@ -9,6 +9,8 @@ builder.Services.AddOpenApi();
 builder.Services.AddRazorPages();
 
 builder.Services.Configure<ObdOptions>(builder.Configuration.GetSection(ObdOptions.SectionName));
+builder.Services.AddSingleton<PidRegistry>();
+builder.Services.AddSingleton<ScheduleStore>();
 builder.Services.AddSingleton<ObdDataStore>();
 builder.Services.AddHostedService<ObdBackgroundService>();
 
@@ -24,6 +26,7 @@ app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.MapRazorPages();
 app.MapObdEndpoints();
+app.MapScheduleEndpoints();
 
 app.Run();
 
