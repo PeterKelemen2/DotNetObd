@@ -10,4 +10,11 @@
         <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.0"/>
     </ItemGroup>
 
+    <ItemGroup>
+        <ProjectReference Include="..\DotNetObd\DotNetObd.csproj" />
+        <ProjectReference Include="..\DotNetObd.Analyzers\DotNetObd.Analyzers.csproj"
+                          OutputItemType="Analyzer"
+                          ReferenceOutputAssembly="false" />
+    </ItemGroup>
+
 </Project>
