@@ -1,0 +1,64 @@
+@page
+@model DotNetObd.Api.Pages.IndexModel
+@{
+    ViewData["Title"] = "Dashboard";
+    var statusClass = Model.Snapshot.ConnectionStatus.ToString().ToLower();
+}
+
+<div class="page-header">
+    <h1>Dashboard</h1>
+    <div class="status-bar">
+        <span id="connection-status" class="badge badge-@statusClass">@Model.Snapshot.ConnectionStatus</span>
+        <span class="timestamp">@Model.Snapshot.TimestampMs ms</span>
+    </div>
+</div>
+
+<table>
+    <thead>
+        <tr>
+            <th>PID</th>
+            <th>Name</th>
+            <th>Value</th>
+        </tr>
+    </thead>
+    <tbody id="values-body">
+        @foreach (var kvp in Model.Snapshot.Values)
+        {
+            <tr>
+                <td>@kvp.Key</td>
+                <td>@kvp.Value.Name</td>
+                <td>@(kvp.Value.Value?.ToString("0.00") ?? "N/A")</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@section Scripts {
+    <script>
+        async function refresh() {
+            try {
+                const res = await fetch('/obd/snapshot');
+                if (!res.ok) return;
+                const data = await res.json();
+
+                const badge = document.getElementById('connection-status');
+                badge.textContent = data.connectionStatus;
+                badge.className = 'badge badge-' + data.connectionStatus.toLowerCase();
+
+                document.querySelector('.timestamp').textContent = data.timestampMs + ' ms';
+
+                document.getElementById('values-body').innerHTML =
+                    Object.entries(data.values).map(([pid, val]) => `
+                        <tr>
+                            <td>${pid}</td>
+                            <td>${val.name}</td>
+                            <td>${val.value != null ? val.value.toFixed(2) : 'N/A'}</td>
+                        </tr>`
+                    ).join('');
+            } catch { /* keep last rendered values on error */ }
+        }
+
+        setInterval(refresh, 1000);
+    </script>
+}
+

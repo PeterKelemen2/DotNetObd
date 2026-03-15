@@ -1,0 +1,31 @@
+@page
+@model DotNetObd.Api.Pages.ConfigurationModel
+@{
+    ViewData["Title"] = "Configuration";
+    var statusClass = Model.ConnectionStatus.ToString().ToLower();
+}
+
+<h1>Configuration</h1>
+
+<section>
+    <h2>Connection</h2>
+    <dl>
+        <dt>Status</dt>
+        <dd><span class="badge badge-@statusClass">@Model.ConnectionStatus</span></dd>
+
+        <dt>Last Connected</dt>
+        <dd>@(Model.LastConnectedAt?.ToString("u") ?? "Never")</dd>
+    </dl>
+</section>
+
+<section>
+    <h2>Adapter Settings</h2>
+    <dl>
+        <dt>Serial Port</dt>
+        <dd>@Model.Options.SerialPort</dd>
+
+        <dt>Baud Rate</dt>
+        <dd>@Model.Options.BaudRate</dd>
+    </dl>
+</section>
+

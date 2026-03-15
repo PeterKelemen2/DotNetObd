@@ -6,6 +6,7 @@ using DotNetObd.Api.Services;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+builder.Services.AddRazorPages();
 
 builder.Services.Configure<ObdOptions>(builder.Configuration.GetSection(ObdOptions.SectionName));
 builder.Services.AddSingleton<ObdDataStore>();
@@ -20,6 +21,8 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 
 app.UseHttpsRedirection();
+app.UseStaticFiles();
+app.MapRazorPages();
 app.MapObdEndpoints();
 
 app.Run();
