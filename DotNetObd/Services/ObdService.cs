@@ -14,9 +14,17 @@ public sealed class ObdService : IDisposable
 {
     private readonly ObdClient _client;
 
-    // Stores the latest PID values
+    // Latest polled value per PID code
     private readonly Dictionary<string, double?> _latestValues = new();
-    private readonly Dictionary<int, long> _lastQueried = new();
+
+    // Per-PID timestamp of the last successful poll (replaces the old group-keyed dictionary)
+    private readonly Dictionary<string, long> _lastQueriedPid = new();
+
+    // Trigger promotion: PID code → absolute expiry timestamp (stopwatch ms)
+    private readonly Dictionary<string, long> _promotedUntilMs = new();
+
+    // Snapshot of watched-PID values at the end of the previous poll cycle, used for delta calculation
+    private readonly Dictionary<string, double?> _prevTriggerValues = new();
 
     private ObdService(ObdClient client)
     {
@@ -45,12 +53,10 @@ public sealed class ObdService : IDisposable
         switch (pid)
         {
             case CalculatedPid<double> calcPid:
-                // Calculated PID reads from the cached values
                 value = calcPid.Decoder(_latestValues);
                 break;
 
             case IEcuPid ecuPid:
-                // Standard PID queries the car
                 var raw = await _client.QueryPidAsync(ecuPid);
                 value = raw == null ? null : Convert.ToDouble(raw);
                 break;
@@ -59,7 +65,6 @@ public sealed class ObdService : IDisposable
                 throw new InvalidOperationException($"Unsupported PID type: {pid.GetType().Name}");
         }
 
-        // Store in cache if there is a value
         if (value.HasValue)
             _latestValues[pid.Pid] = value;
 
@@ -72,7 +77,7 @@ public sealed class ObdService : IDisposable
     public double? GetLastValue(string pid) => _latestValues.TryGetValue(pid, out var val) ? val : null;
 
     /// <summary>
-    /// Polls the schedule once, respecting each group's interval.
+    /// Polls the schedule once, respecting per-PID intervals and active trigger promotions.
     /// </summary>
     public async Task<PidSnapshot> PollSchedulerAsync(
         PidSchedule schedule,
@@ -82,52 +87,134 @@ public sealed class ObdService : IDisposable
         if (stopwatch == null) throw new ArgumentNullException(nameof(stopwatch));
 
         var now = stopwatch.ElapsedMilliseconds;
+        var fastestInterval = schedule.Groups.Keys.Min();
+
+        // Evaluate triggers against previous cycle's values before polling
+        EvaluateTriggers(schedule, now);
+
         var snapshot = new PidSnapshot
         {
             TimestampMs = now,
             Values = new Dictionary<string, (string Name, double? Value)>()
         };
 
-        // Prefill snapshot with cached values for all PIDs
+        // Prefill snapshot with cached values
         foreach (var group in schedule.Groups)
             foreach (var pid in group.Value)
                 snapshot.Values[pid.Pid] = (pid.Name, GetLastValue(pid.Pid));
 
-        // Iterate over schedule groups
+        // Poll each PID independently based on its effective interval
         foreach (var group in schedule.Groups)
         {
             int interval = group.Key;
-            bool shouldPoll = forceQueryAll || !_lastQueried.TryGetValue(interval, out var last) || now - last >= interval;
 
-            if (shouldPoll)
+            foreach (var pid in group.Value)
             {
-                foreach (var pid in group.Value)
-                {
-                    try
-                    {
-                        var value = await QueryAsync(pid);
-                        snapshot.Values[pid.Pid] = (pid.Name, value);
-                    }
-                    catch (PidException)
-                    {
-                        // leave previous value in snapshot (prefilled)
-                    }
-                    catch (TransportException)
-                    {
-                        // leave previous value; caller can decide to abort if needed
-                    }
-                }
+                int effectiveInterval = IsPromoted(pid.Pid, now) ? fastestInterval : interval;
 
-                _lastQueried[interval] = now;
+                bool shouldPoll = forceQueryAll
+                    || !_lastQueriedPid.TryGetValue(pid.Pid, out var lastQueried)
+                    || now - lastQueried >= effectiveInterval;
+
+                if (!shouldPoll) continue;
+
+                try
+                {
+                    var value = await QueryAsync(pid);
+                    snapshot.Values[pid.Pid] = (pid.Name, value);
+                    _lastQueriedPid[pid.Pid] = now;
+                }
+                catch (PidException) { /* keep prefilled cached value */ }
+                catch (TransportException) { /* keep prefilled cached value */ }
             }
+        }
+
+        // Snapshot current values of all watched PIDs for the next cycle's delta calculation
+        foreach (var trigger in schedule.Triggers)
+        {
+            var code = trigger.WatchedPid.Pid;
+            if (_latestValues.TryGetValue(code, out var val))
+                _prevTriggerValues[code] = val;
         }
 
         return snapshot;
     }
 
-    /// <inheritdoc/>
-    public void Dispose()
+    // ── Trigger evaluation ────────────────────────────────────────────────────
+
+    private bool IsPromoted(string pidCode, long now)
+        => _promotedUntilMs.TryGetValue(pidCode, out var until) && until > now;
+
+    private void EvaluateTriggers(PidSchedule schedule, long now)
     {
-        _client.Dispose();
+        if (schedule.Triggers.Count == 0) return;
+
+        // Build a flat index of all schedule PIDs once per call for cascade resolution
+        var pidIndex = schedule.Groups.Values
+            .SelectMany(g => g)
+            .ToDictionary(p => p.Pid);
+
+        foreach (var trigger in schedule.Triggers)
+        {
+            var watchCode = trigger.WatchedPid.Pid;
+
+            if (!_latestValues.TryGetValue(watchCode, out var current) || current == null) continue;
+            if (!_prevTriggerValues.TryGetValue(watchCode, out var previous) || previous == null) continue;
+
+            var delta = current.Value - previous.Value;
+
+            bool fires = trigger.Direction switch
+            {
+                DeltaDirection.Any      => Math.Abs(delta) >= trigger.DeltaThreshold,
+                DeltaDirection.Increase => delta >= trigger.DeltaThreshold,
+                DeltaDirection.Decrease => delta <= -trigger.DeltaThreshold,
+                _                       => false
+            };
+
+            if (!fires) continue;
+
+            var visited = new HashSet<string>();
+            foreach (var affected in trigger.AffectedPids)
+            {
+                foreach (var ecuPid in ResolveCascade(affected, pidIndex, visited))
+                {
+                    var expiry = now + trigger.DurationMs;
+                    // Take the maximum expiry if already promoted by another trigger
+                    if (!_promotedUntilMs.TryGetValue(ecuPid.Pid, out var existing) || expiry > existing)
+                        _promotedUntilMs[ecuPid.Pid] = expiry;
+                }
+            }
+        }
     }
+
+    /// <summary>
+    /// Recursively resolves an affected PID to the ECU PIDs that actually need promoting.
+    /// IEcuPids are returned directly; ICalculatedPids are expanded via their DependencyPids.
+    /// </summary>
+    private static IEnumerable<IObdPid> ResolveCascade(
+        IObdPid pid,
+        Dictionary<string, IObdPid> pidIndex,
+        HashSet<string> visited)
+    {
+        if (!visited.Add(pid.Pid))
+            yield break; // cycle guard
+
+        if (pid is IEcuPid)
+        {
+            yield return pid;
+        }
+        else if (pid is ICalculatedPid calcPid)
+        {
+            foreach (var depCode in calcPid.DependencyPids)
+            {
+                if (!pidIndex.TryGetValue(depCode, out var depPid)) continue;
+                foreach (var resolved in ResolveCascade(depPid, pidIndex, visited))
+                    yield return resolved;
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose() => _client.Dispose();
 }
+

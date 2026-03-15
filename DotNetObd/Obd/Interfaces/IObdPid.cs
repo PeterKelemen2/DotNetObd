@@ -21,3 +21,17 @@ public interface IEcuPid : IObdPid
     /// <summary>Decodes raw ECU response bytes into a value.</summary>
     object Decode(byte[] bytes);
 }
+
+/// <summary>
+/// Represents a PID whose value is derived from the sensor cache rather than the ECU.
+/// Exposes dependency PID codes so the scheduler can cascade promotion to the underlying ECU PIDs.
+/// </summary>
+public interface ICalculatedPid : IObdPid
+{
+    /// <summary>
+    /// PID codes this calculated PID reads from the sensor cache.
+    /// May include codes of other <see cref="ICalculatedPid"/>s; the scheduler resolves transitively.
+    /// </summary>
+    IReadOnlyList<string> DependencyPids { get; }
+}
+

@@ -15,7 +15,19 @@ var schedule = new PidSchedule()
         StandardPids.ThrottlePosition,
         StandardPids.MassAirFlow,
         CalculatedPids.FuelFlowPid,
-        CalculatedPids.FuelPer100KmPid);
+        CalculatedPids.FuelPer100KmPid)
+    // On a sharp RPM increase (e.g. acceleration) → poll engine sensors fast for 3 s
+    .AddTrigger(StandardPids.EngineRpm, 
+        deltaThreshold: 600, 
+        DeltaDirection.Increase, 
+        durationMs: 3000,
+        StandardPids.MassAirFlow, StandardPids.ThrottlePosition, StandardPids.EngineLoad, CalculatedPids.FuelPer100KmPid)
+    // On a sharp RPM drop (e.g. deceleration / gear change) → poll for 2 s
+    .AddTrigger(StandardPids.EngineRpm, 
+        deltaThreshold: 500, 
+        DeltaDirection.Decrease, 
+        durationMs: 2000,
+        StandardPids.MassAirFlow, StandardPids.ThrottlePosition, StandardPids.EngineLoad);
 
 Console.WriteLine(schedule);
 
@@ -37,4 +49,3 @@ while (true)
     if (delay > 0)
         await Task.Delay((int)delay);
 }
-

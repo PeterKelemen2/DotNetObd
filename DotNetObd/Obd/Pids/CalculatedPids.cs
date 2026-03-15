@@ -19,11 +19,12 @@ public static class CalculatedPids
             if (!sensors.TryGetValue(StandardPids.MassAirFlow.Pid, out var maf) || maf == null)
                 return null;
 
-            const float afr = 14.7f;       // stoichiometric air/fuel ratio
-            const float fuelDensity = 720; // g/L
+            const float afr = 14.7f;
+            const float fuelDensity = 720;
 
-            return (maf.Value / (afr * fuelDensity)) * 3600.0; // L/h
-        }
+            return (maf.Value / (afr * fuelDensity)) * 3600.0;
+        },
+        StandardPids.MassAirFlow.Pid   // ECU dependency
     );
 
     /// <summary>
@@ -42,6 +43,8 @@ public static class CalculatedPids
                 return null;
 
             return (fuelLh.Value / speed.Value) * 100.0;
-        }
+        },
+        StandardPids.VehicleSpeed.Pid, // ECU dependency
+        FuelFlowPid.Pid                // calculated dependency → resolves to MassAirFlow transitively
     );
 }
