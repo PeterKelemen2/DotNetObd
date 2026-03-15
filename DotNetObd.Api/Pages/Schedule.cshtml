@@ -10,21 +10,26 @@
 </div>
 <div id="save-feedback" class="d-none"></div>
 
-<section class="mb-4">
-    <div class="d-flex align-items-center justify-content-between mb-3">
-        <h2 class="mb-0">Groups</h2>
-        <button class="btn btn-outline-secondary" onclick="addGroup()">+ Add Group</button>
+<div class="row g-4">
+    <div class="col-lg-6">
+        <section>
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <h2 class="mb-0">Groups</h2>
+                <button class="btn btn-outline-secondary" onclick="addGroup()">+ Add Group</button>
+            </div>
+            <div id="groups-container"></div>
+        </section>
     </div>
-    <div id="groups-container"></div>
-</section>
-
-<section>
-    <div class="d-flex align-items-center justify-content-between mb-3">
-        <h2 class="mb-0">Triggers</h2>
-        <button class="btn btn-outline-secondary" id="add-trigger-btn" onclick="addTrigger()">+ Add Trigger</button>
+    <div class="col-lg-6">
+        <section>
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <h2 class="mb-0">Triggers</h2>
+                <button class="btn btn-outline-secondary" id="add-trigger-btn" onclick="addTrigger()">+ Add Trigger</button>
+            </div>
+            <div id="triggers-container"></div>
+        </section>
     </div>
-    <div id="triggers-container"></div>
-</section>
+</div>
 
 @section Scripts {
 <script>
