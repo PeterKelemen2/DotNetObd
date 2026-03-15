@@ -9,6 +9,10 @@
 
     <ItemGroup>
       <ProjectReference Include="..\DotNetObd\DotNetObd.csproj" />
+      <!-- Analyzer: mirrors what the NuGet package provides to consumers -->
+      <ProjectReference Include="..\DotNetObd.Analyzers\DotNetObd.Analyzers.csproj"
+                        OutputItemType="Analyzer"
+                        ReferenceOutputAssembly="false" />
     </ItemGroup>
 
 </Project>

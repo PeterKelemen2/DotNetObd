@@ -25,4 +25,11 @@
         <PackageReference Include="System.IO.Ports" Version="10.0.3" />
     </ItemGroup>
 
+    <ItemGroup>
+        <!-- Analyzer runs at compile time; its DLL is not a runtime dependency -->
+        <ProjectReference Include="..\DotNetObd.Analyzers\DotNetObd.Analyzers.csproj"
+                          OutputItemType="Analyzer"
+                          ReferenceOutputAssembly="false" />
+    </ItemGroup>
+
 </Project>
