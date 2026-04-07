@@ -1,5 +1,13 @@
 /* Custom overrides — Bootstrap handles everything else */
 
+/* ── Nav hover background ─────────────────────────────────── */
+.hover-bg {
+    transition: background-color 0.15s;
+}
+.hover-bg:hover {
+    background-color: rgba(255, 255, 255, 0.12) !important;
+}
+
 /* ── Sensor chips ─────────────────────────────────────────── */
 .sensor-chip {
     display: inline-flex;
