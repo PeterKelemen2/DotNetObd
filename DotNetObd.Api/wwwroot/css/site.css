@@ -43,13 +43,13 @@
 /* Unselected state for toggleable trigger chips */
 .sensor-chip.unselected {
     color: #6c757d;
-    border-color: #ced4da;
+    border-color: #495057;
     background: transparent;
 }
 .sensor-chip.unselected:hover {
-    color: #343a40;
+    color: #dee2e6;
     border-color: #6c757d;
-    background-color: #f8f9fa;
+    background-color: rgba(255, 255, 255, 0.08);
 }
 
 /* ── Remove icon inside chips ─────────────────────────────── */
@@ -85,5 +85,5 @@
 }
 .hint-summary::-webkit-details-marker { display: none; }
 .hint-summary::marker { display: none; }
-details[open] .hint-summary { color: #495057; }
+details[open] .hint-summary { color: #adb5bd; }
 .hint-body { font-size: 0.875rem; }
