@@ -1,10 +1,8 @@
 using System.Diagnostics;
-using DotNetObd.Api.Configuration;
 using DotNetObd.Api.Models;
 using DotNetObd.Obd.Models;
 using DotNetObd.Services;
 using DotNetObd.Transport;
-using Microsoft.Extensions.Options;
 
 namespace DotNetObd.Api.Services;
 
@@ -12,63 +10,76 @@ public class ObdBackgroundService : BackgroundService
 {
     private const int ReconnectDelaySeconds = 5;
 
-    private readonly ObdOptions _options;
+    private readonly ObdSettingsStore _settingsStore;
     private readonly ObdDataStore _store;
     private readonly ScheduleStore _scheduleStore;
     private readonly ILogger<ObdBackgroundService> _logger;
 
-    // Hot-swappable schedule reference; updated by ScheduleStore.Changed on any thread.
     private volatile PidSchedule _activeSchedule = new();
 
+    // Replaced atomically when settings change to cancel the current session.
+    private CancellationTokenSource _settingsChangedCts = new();
+
     public ObdBackgroundService(
-        IOptions<ObdOptions> options,
+        ObdSettingsStore settingsStore,
         ObdDataStore store,
         ScheduleStore scheduleStore,
         ILogger<ObdBackgroundService> logger)
     {
-        _options = options.Value;
+        _settingsStore = settingsStore;
         _store = store;
         _scheduleStore = scheduleStore;
         _logger = logger;
 
         _scheduleStore.Changed += () => _activeSchedule = _scheduleStore.BuildPidSchedule();
+
+        _settingsStore.Changed += () =>
+        {
+            var old = Interlocked.Exchange(ref _settingsChangedCts, new CancellationTokenSource());
+            old.Cancel();
+            old.Dispose();
+        };
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
+            var settings = _settingsStore.Current;
+
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(
+                stoppingToken, _settingsChangedCts.Token);
+            var sessionToken = linkedCts.Token;
+
             _store.SetStatus(ConnectionStatus.Connecting);
-            _logger.LogInformation("Connecting to OBD adapter on {Port}...", _options.SerialPort);
+            _logger.LogInformation("Connecting to OBD adapter on {Port}...", settings.SerialPort);
 
             try
             {
-                var transport = new SerialTransport(_options.SerialPort, _options.BaudRate);
+                var transport = new SerialTransport(settings.SerialPort, settings.BaudRate);
                 using var obdService = await ObdService.CreateAsync(transport);
 
                 _store.SetStatus(ConnectionStatus.Connected);
                 _store.SetLastConnectedAt(DateTimeOffset.UtcNow);
                 _logger.LogInformation("Connected to OBD adapter.");
 
-                // Build the schedule from the store; the Changed handler keeps it up to date.
                 _activeSchedule = _scheduleStore.BuildPidSchedule();
 
                 var stopwatch = Stopwatch.StartNew();
 
-                // Force an initial poll if the schedule already has groups.
                 if (_activeSchedule.Groups.Count > 0)
                 {
                     var initial = await obdService.PollSchedulerAsync(_activeSchedule, stopwatch, forceQueryAll: true);
                     _store.SetSnapshot(initial);
                 }
 
-                while (!stoppingToken.IsCancellationRequested)
+                while (!sessionToken.IsCancellationRequested)
                 {
-                    var schedule = _activeSchedule; // read volatile reference once per iteration
+                    var schedule = _activeSchedule;
 
                     if (schedule.Groups.Count == 0)
                     {
-                        await Task.Delay(1000, stoppingToken);
+                        await Task.Delay(1000, sessionToken);
                         continue;
                     }
 
@@ -81,16 +92,26 @@ public class ObdBackgroundService : BackgroundService
                     var elapsed = Environment.TickCount64 - startMs;
                     var delay = minInterval - elapsed;
                     if (delay > 0)
-                        await Task.Delay((int)delay, stoppingToken);
+                        await Task.Delay((int)delay, sessionToken);
                 }
+
+                if (stoppingToken.IsCancellationRequested)
+                    break;
+
+                _logger.LogInformation("Settings changed — reconnecting with new adapter settings.");
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 break;
             }
+            catch (OperationCanceledException)
+            {
+                // Settings changed mid-connection — reconnect immediately.
+                _logger.LogInformation("Settings changed — reconnecting with new adapter settings.");
+            }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "OBD connection lost. Reconnecting in {Delay}s...", ReconnectDelaySeconds);
+                _logger.LogError("OBD connection lost ({Error}). Reconnecting in {Delay}s...", ex.Message, ReconnectDelaySeconds);
                 _store.SetStatus(ConnectionStatus.Reconnecting);
 
                 try

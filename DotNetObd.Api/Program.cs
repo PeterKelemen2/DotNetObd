@@ -11,6 +11,7 @@ builder.Services.AddRazorPages();
 builder.Services.Configure<ObdOptions>(builder.Configuration.GetSection(ObdOptions.SectionName));
 builder.Services.AddSingleton<PidRegistry>();
 builder.Services.AddSingleton<ScheduleStore>();
+builder.Services.AddSingleton<ObdSettingsStore>();
 builder.Services.AddSingleton<ObdDataStore>();
 builder.Services.AddHostedService<ObdBackgroundService>();
 

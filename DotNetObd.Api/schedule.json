@@ -13,12 +13,8 @@
         "05",
         "04",
         "11",
-        "10"
-      ]
-    },
-    {
-      "intervalMs": 1000,
-      "pids": [
+        "10",
+        "FuelFlow",
         "FuelLPer100Km"
       ]
     }

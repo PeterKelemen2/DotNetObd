@@ -8,19 +8,33 @@
         ConnectionStatus.Reconnecting => "bg-danger",
         _                             => "bg-secondary"
     };
+    var knownBaudRates = new[] { 9600, 38400, 57600, 115200 };
+    var isKnownBaud = knownBaudRates.Contains(Model.BaudRate);
 }
 
 <h1 class="mb-4">Configuration</h1>
 
+@if (TempData["SettingsSaved"] as bool? == true)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        ✅ Settings saved. Reconnecting to adapter…
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+}
+
 <div class="card mb-4">
-    <div class="card-header"><h5 class="mb-0">Connection</h5></div>
+    <div class="card-header d-flex align-items-center justify-content-between">
+        <h5 class="mb-0">Connection</h5>
+        <span id="polling-indicator" class="text-muted small d-none">Polling…</span>
+    </div>
     <div class="card-body">
         <dl class="row mb-0">
             <dt class="col-sm-3">Status</dt>
-            <dd class="col-sm-9"><span class="badge @badgeClass">@Model.ConnectionStatus</span></dd>
-
+            <dd class="col-sm-9">
+                <span id="connection-status" class="badge @badgeClass">@Model.ConnectionStatus</span>
+            </dd>
             <dt class="col-sm-3">Last Connected</dt>
-            <dd class="col-sm-9">@(Model.LastConnectedAt?.ToString("u") ?? "Never")</dd>
+            <dd class="col-sm-9" id="last-connected">@(Model.LastConnectedAt?.ToString("u") ?? "Never")</dd>
         </dl>
     </div>
 </div>
@@ -28,12 +42,141 @@
 <div class="card">
     <div class="card-header"><h5 class="mb-0">Adapter Settings</h5></div>
     <div class="card-body">
-        <dl class="row mb-0">
-            <dt class="col-sm-3">Serial Port</dt>
-            <dd class="col-sm-9"><code>@Model.Options.SerialPort</code></dd>
+        <form method="post">
+            @if (!ViewData.ModelState.IsValid)
+            {
+                <div asp-validation-summary="All" class="alert alert-danger"></div>
+            }
 
-            <dt class="col-sm-3">Baud Rate</dt>
-            <dd class="col-sm-9">@Model.Options.BaudRate</dd>
-        </dl>
+            <div class="mb-3">
+                <label asp-for="SerialPort" class="form-label fw-semibold">Serial Port</label>
+                <input asp-for="SerialPort" class="form-control font-monospace"
+                       list="port-suggestions"
+                       placeholder="/dev/rfcomm1" />
+                <datalist id="port-suggestions">
+                    <option value="/dev/rfcomm0"></option>
+                    <option value="/dev/rfcomm1"></option>
+                    <option value="/dev/ttyUSB0"></option>
+                    <option value="/dev/ttyUSB1"></option>
+                    <option value="/dev/ttyUSB2"></option>
+                    <option value="/dev/ttyS0"></option>
+                    <option value="/dev/ttyS1"></option>
+                    <option value="COM1"></option>
+                    <option value="COM2"></option>
+                    <option value="COM3"></option>
+                    <option value="COM4"></option>
+                    <option value="COM5"></option>
+                </datalist>
+                <span asp-validation-for="SerialPort" class="text-danger small"></span>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Baud Rate</label>
+
+                <select id="baud-select" class="form-select">
+                    <option value="9600">9600</option>
+                    <option value="38400">38400</option>
+                    <option value="57600">57600</option>
+                    <option value="115200">115200</option>
+                    <option value="custom">Other…</option>
+                </select>
+
+                <div id="baud-custom-wrapper" class="mt-2 @(isKnownBaud ? "d-none" : "")">
+                    <input type="number" id="baud-custom" class="form-control"
+                           min="1" placeholder="Enter baud rate"
+                           value="@(!isKnownBaud ? Model.BaudRate : "")" />
+                </div>
+
+                <input type="hidden" asp-for="BaudRate" id="baud-rate-hidden" />
+
+                <div id="baud-warning" class="text-warning small mt-1 @(isKnownBaud ? "d-none" : "")">
+                    ⚠️ Non-standard baud rate — the adapter may not support this value.
+                </div>
+                <span asp-validation-for="BaudRate" class="text-danger small"></span>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Save &amp; Reconnect</button>
+        </form>
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        // ── Baud rate selector ────────────────────────────────────────────────
+        const KNOWN_BAUD_RATES = [9600, 38400, 57600, 115200];
+        const currentBaud = @Model.BaudRate;
+
+        const baudSelect         = document.getElementById('baud-select');
+        const baudHidden         = document.getElementById('baud-rate-hidden');
+        const baudCustomWrapper  = document.getElementById('baud-custom-wrapper');
+        const baudCustom         = document.getElementById('baud-custom');
+        const baudWarning        = document.getElementById('baud-warning');
+
+        function applyBaud(value) {
+            baudHidden.value = value > 0 ? value : '';
+            const isKnown = KNOWN_BAUD_RATES.includes(value);
+            baudWarning.classList.toggle('d-none', isKnown || value <= 0);
+        }
+
+        // Initialise select to current server value
+        if (KNOWN_BAUD_RATES.includes(currentBaud)) {
+            baudSelect.value = currentBaud.toString();
+            baudHidden.value = currentBaud;
+        } else {
+            baudSelect.value = 'custom';
+            baudHidden.value = currentBaud;
+        }
+
+        baudSelect.addEventListener('change', function () {
+            if (this.value === 'custom') {
+                baudCustomWrapper.classList.remove('d-none');
+                baudCustom.value = '';
+                baudHidden.value = '';
+                baudWarning.classList.remove('d-none');
+            } else {
+                baudCustomWrapper.classList.add('d-none');
+                baudWarning.classList.add('d-none');
+                applyBaud(parseInt(this.value, 10));
+            }
+        });
+
+        baudCustom.addEventListener('input', function () {
+            const val = parseInt(this.value, 10);
+            applyBaud(isNaN(val) ? 0 : val);
+        });
+
+        // ── Connection status polling ─────────────────────────────────────────
+        const STATUS_CLASS = {
+            'connected':    'badge bg-success',
+            'connecting':   'badge bg-warning text-dark',
+            'reconnecting': 'badge bg-danger'
+        };
+
+        const statusBadge      = document.getElementById('connection-status');
+        const lastConnectedEl  = document.getElementById('last-connected');
+        const pollingIndicator = document.getElementById('polling-indicator');
+
+        async function pollStatus() {
+            pollingIndicator.classList.remove('d-none');
+            try {
+                const res = await fetch('/obd/status');
+                if (!res.ok) return;
+                const data = await res.json();
+
+                const key = data.connectionStatus.toLowerCase();
+                statusBadge.textContent = data.connectionStatus;
+                statusBadge.className = STATUS_CLASS[key] ?? 'badge bg-secondary';
+
+                lastConnectedEl.textContent = data.lastConnectedAt
+                    ? new Date(data.lastConnectedAt).toUTCString()
+                    : 'Never';
+            } catch { /* keep last rendered values on error */ }
+            finally {
+                pollingIndicator.classList.add('d-none');
+            }
+        }
+
+        pollStatus();
+        setInterval(pollStatus, 2000);
+    </script>
+}
