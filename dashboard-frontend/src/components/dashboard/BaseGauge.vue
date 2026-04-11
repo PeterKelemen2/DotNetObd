@@ -56,7 +56,7 @@ const {
 } = useGaugeMath(props)
 
 const { ticks, minorTicks }                                        = useGaugeTicks(props, valueToAngle)
-const { needlePoints, needleBasePoints, needleShadowColor, needleTip } = useGaugeNeedle(props)
+const { needlePath, needleShadowColor } = useGaugeNeedle(props)
 </script>
 
 <template>
@@ -178,17 +178,14 @@ const { needlePoints, needleBasePoints, needleShadowColor, needleTip } = useGaug
       <!-- ── Needle ── -->
       <g :style="`transform: rotate(${needleAngleDeg - 90}deg); transform-origin: ${CX}px ${CY}px; transition: transform 50ms cubic-bezier(0.25, 0.1, 0.25, 1);`"
          :filter="`url(#needle-shadow-${uid})`" class="gauge-needle-group">
-        <polygon :points="needlePoints" :fill="needleColor" class="gauge-needle" />
-        <polygon :points="needleBasePoints" fill="#334155" class="gauge-needle-base" />
-        <!-- Rounded tip cap — small circle that softens the sharp triangle point -->
-        <circle :cx="needleTip.cx" :cy="needleTip.cy" :r="needleTip.r" :fill="needleColor" class="gauge-needle-tip" />
+        <path :d="needlePath" :fill="needleColor" class="gauge-needle" />
       </g>
 
       <!-- ── Center hub ── -->
       <circle :cx="CX" :cy="CY" :r="HUB_RADIUS"
               :fill="`url(#hub-gradient-${uid})`" stroke="#475569" stroke-width="1.5"
               class="gauge-hub" />
-      <circle :cx="CX" :cy="CY" :r="HUB_RADIUS * 0"
+      <circle :cx="CX" :cy="CY" :r="HUB_RADIUS * 0.0"
               fill="#0f172a" class="gauge-hub-dot" />
     </svg>
   </div>
