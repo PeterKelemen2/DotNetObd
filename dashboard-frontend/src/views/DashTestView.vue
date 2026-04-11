@@ -56,7 +56,7 @@ const warpSpeed = computed(() => {
   <div class="dash-root">
 
     <!-- ── Starfield layer (sits behind everything) ── -->
-    <StarfieldBackground :interactive-speed="warpSpeed" />
+    <StarfieldBackground :interactive-speed="warpSpeed" :star-count="200"/>
 
     <!-- ── Gauge cluster ── -->
     <div class="flex items-center justify-center h-full">
