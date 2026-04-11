@@ -52,8 +52,6 @@ msbuild.wrn
 
 # Node.js build artifacts
 node_modules/
-package-lock.json
-package.json
 
 obd-settings.json
 schedule.json
