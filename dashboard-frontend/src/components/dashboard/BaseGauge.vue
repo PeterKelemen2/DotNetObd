@@ -1,11 +1,12 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import {
   SVG_SIZE, CX, CY, R, TRACK_WIDTH, LABEL_FONT_SIZE, HUB_RADIUS, faceRadius,
 } from './composables/gaugeConstants.js'
 import { useGaugeMath }   from './composables/useGaugeMath.js'
 import { useGaugeTicks }  from './composables/useGaugeTicks.js'
 import { useGaugeNeedle } from './composables/useGaugeNeedle.js'
+import defaultOverlayImage from '../../assets/Ford_Focus_Mk_I_wordmark.svg'
 
 // ─── Props ────────────────────────────────────────────────────────────────────
 
@@ -36,6 +37,21 @@ const props = defineProps({
    * Example: [50]  or  [{ value: 50, color: '#facc15' }]
    */
   highlightTicks:   { type: Array, default: () => [] },
+  /**
+   * Path/URL of the image to overlay on the gauge face.
+   * Defaults to the SVG asset in the assets folder.
+   */
+  overlayImage:     { type: String, default: defaultOverlayImage },
+  /**
+   * Display value (value / multiplier) at which the overlay image begins to appear (opacity 0 → 1).
+   * If null the overlay is hidden entirely.
+   */
+  overlayFadeStart: { type: Number, default: null },
+  /**
+   * Display value (value / multiplier) at which the overlay image is fully visible (opacity 1).
+   * If null the overlay is hidden entirely.
+   */
+  overlayFadeEnd:   { type: Number, default: null },
 })
 
 // ─── Unique instance ID ───────────────────────────────────────────────────────
@@ -57,6 +73,21 @@ const {
 
 const { ticks, minorTicks } = useGaugeTicks(props, valueToAngle)
 const { needlePath, needleShadowColor } = useGaugeNeedle(props)
+
+// ─── Overlay image opacity ────────────────────────────────────────────────────
+
+/**
+ * Linearly interpolates opacity from 0 → 1 as displayValue moves from
+ * overlayFadeStart → overlayFadeEnd.  Returns 0 when either threshold is null.
+ */
+const overlayOpacity = computed(() => {
+  if (props.overlayFadeStart === null || props.overlayFadeEnd === null) return 0
+  if (props.overlayFadeEnd <= props.overlayFadeStart) return 0
+  const dv = props.value / props.multiplier
+  if (dv <= props.overlayFadeStart) return 0
+  if (dv >= props.overlayFadeEnd) return 1
+  return (dv - props.overlayFadeStart) / (props.overlayFadeEnd - props.overlayFadeStart)
+})
 </script>
 
 <template>
@@ -169,6 +200,19 @@ const { needlePath, needleShadowColor } = useGaugeNeedle(props)
             font-family="'DIN Alternate', 'Barlow', 'Rajdhani', 'Courier New', monospace"
             font-weight="700" class="gauge-digital-value">{{ formattedValue }}</text>
 
+      <!-- ── Overlay image (fades in as value approaches overlayFadeEnd) ── -->
+      <image
+          v-if="overlayImage && (overlayFadeStart !== null) && (overlayFadeEnd !== null)"
+          :href="overlayImage"
+          :x="CX - faceRadius * 0.45"
+          :y="CY - faceRadius * 0.55"
+          :width="faceRadius * 0.9"
+          :height="faceRadius * 0.9"
+          :opacity="overlayOpacity"
+          preserveAspectRatio="xMidYMid meet"
+          class="gauge-overlay-image"
+      />
+
       <!-- ── Needle ── -->
       <g :style="`transform: rotate(${needleAngleDeg - 90}deg); transform-origin: ${CX}px ${CY}px; transition: transform 50ms cubic-bezier(0.25, 0.1, 0.25, 1);`"
          :filter="`url(#needle-shadow-${uid})`" class="gauge-needle-group">
@@ -229,6 +273,11 @@ const { needlePath, needleShadowColor } = useGaugeNeedle(props)
 
 .gauge-arc-redline {
   filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.7));
+}
+
+.gauge-overlay-image {
+  transition: opacity 150ms ease;
+  pointer-events: none;
 }
 </style>
 
