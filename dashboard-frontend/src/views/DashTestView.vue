@@ -4,7 +4,7 @@ import RpmGauge        from "@/components/dashboard/RpmGauge.vue";
 import SpeedGauge      from "@/components/dashboard/SpeedGauge.vue";
 import ThrottleGauge   from "@/components/dashboard/ThrottleGauge.vue";
 import CoolantGauge    from "@/components/dashboard/CoolantGauge.vue";
-import StarfieldBackground from "@/components/dashboard/StarfieldBackground.vue";
+import StarfieldBackground from "@/components/dashboard/StarfieldBackgroundGL.vue";
 
 const gaugeSize      = 500
 const gaugeSizeSmall = 300
