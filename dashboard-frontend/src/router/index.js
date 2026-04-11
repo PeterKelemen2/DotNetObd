@@ -3,6 +3,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import DashboardView from '@/views/DashboardView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 import ComponentLibraryView from "@/views/ComponentLibraryView.vue";
+import DashComponentLibraryView from "@/views/DashComponentLibraryView.vue";
 
 const routes = [
     {
@@ -19,6 +20,11 @@ const routes = [
         path: '/components',
         name: 'Component Library',
         component: ComponentLibraryView
+    },
+    {
+        path: '/dash-components',
+        name: 'Dashboard Component Library',
+        component: DashComponentLibraryView
     }
 ]
 
