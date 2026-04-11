@@ -1,8 +1,12 @@
 <script setup>
 import { ref } from 'vue'
 import RpmGauge from "@/components/dashboard/RpmGauge.vue";
+import BaseGauge from "@/components/dashboard/BaseGauge.vue";
+import SpeedGauge from "@/components/dashboard/SpeedGauge.vue";
 
+const gaugeSize = 270
 const interactiveRpm = ref(2000)
+const interactiveSpeed = ref(30)
 </script>
 
 <template>
@@ -14,28 +18,59 @@ const interactiveRpm = ref(2000)
       <div class="component-row">
         <div class="component-demo">
           <h3>Default (0 RPM)</h3>
-          <RpmGauge :value="0" />
+          <RpmGauge :value="0" :size="gaugeSize" />
         </div>
         <div class="component-demo">
           <h3>Mid Range (3500 RPM)</h3>
-          <RpmGauge :value="3500" />
+          <RpmGauge :value="3500" :size="gaugeSize" />
         </div>
         <div class="component-demo">
           <h3>Redline (6500 RPM)</h3>
-          <RpmGauge :value="6500" />
+          <RpmGauge :value="6500" :size="gaugeSize"/>
         </div>
         <div class="component-demo">
           <h3>Interactive</h3>
-          <RpmGauge :value="interactiveRpm" :show-border="true" />
+          <RpmGauge :value="interactiveRpm" :size="gaugeSize" :show-border="true" />
           <input
             type="range"
             min="0"
             max="7000"
-            step="100"
+            step="20"
             v-model.number="interactiveRpm"
             class="rpm-slider"
           />
           <span class="rpm-label">{{ interactiveRpm.toLocaleString() }} RPM</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="component-section">
+      <h2>Speed Gauge</h2>
+      <div class="component-row">
+        <div class="component-demo">
+          <h3>Default (0 RPM)</h3>
+          <SpeedGauge :value="0" :size="gaugeSize" />
+        </div>
+        <div class="component-demo">
+          <h3>Mid Range (3500 RPM)</h3>
+          <SpeedGauge :value="50" :size="gaugeSize" />
+        </div>
+        <div class="component-demo">
+          <h3>Redline (6500 RPM)</h3>
+          <SpeedGauge :value="120" :size="gaugeSize"/>
+        </div>
+        <div class="component-demo">
+          <h3>Interactive</h3>
+          <SpeedGauge :value="interactiveSpeed" :size="gaugeSize" :show-border="true" />
+          <input
+              type="range"
+              min="0"
+              max="220"
+              step="5"
+              v-model.number="interactiveSpeed"
+              class="rpm-slider"
+          />
+          <span class="rpm-label">{{ interactiveSpeed.toLocaleString() }} Kmh</span>
         </div>
       </div>
     </section>

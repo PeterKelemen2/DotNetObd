@@ -9,18 +9,19 @@ import {
 /**
  * Computes major and minor tick-mark geometry for the gauge face.
  *
- * @param {object}   props         - Component props (min, max, redlineThreshold)
+ * @param {object}   props         - Component props (min, max, redlineThreshold, tickStep, minorTickCount)
  * @param {Function} valueToAngle  - Angle-mapping function from useGaugeMath
  */
 export function useGaugeTicks(props, valueToAngle) {
-  /** Major ticks at each integer step from min → max */
+  /** Major ticks at every tickStep from min → max */
   const ticks = computed(() => {
-    const result = []
-    for (let v = props.min; v <= props.max; v++) {
-      const angle  = valueToAngle(v)
-      const rad    = (angle * Math.PI) / 180
+    const result   = []
+    const tickStep = props.tickStep ?? 1
+    for (let v = props.min; v <= props.max; v += tickStep) {
+      const angle = valueToAngle(v)
+      const rad   = (angle * Math.PI) / 180
       result.push({
-        label:  String(v),
+        label: String(v),
         angle,
         outerX: CX + TICK_OUTER * Math.cos(rad),
         outerY: CY + TICK_OUTER * Math.sin(rad),
@@ -34,14 +35,18 @@ export function useGaugeTicks(props, valueToAngle) {
     return result
   })
 
-  /** Minor ticks: 5 subdivisions between each major tick */
+  /**
+   * Minor ticks: (minorTickCount - 1) evenly-spaced marks between each major tick.
+   * e.g. minorTickCount=5 → 4 minor ticks per interval (at 20%, 40%, 60%, 80%).
+   */
   const minorTicks = computed(() => {
-    const result     = []
-    const steps      = props.max - props.min
-    const minorCount = 5
-    for (let i = 0; i < steps; i++) {
+    const result      = []
+    const tickStep    = props.tickStep ?? 1
+    const minorCount  = props.minorTickCount ?? 5
+    for (let majorV = props.min; majorV < props.max; majorV += tickStep) {
       for (let j = 1; j < minorCount; j++) {
-        const v   = props.min + i + j / minorCount
+        const v = majorV + j * (tickStep / minorCount)
+        if (v >= props.max) break
         const angle = valueToAngle(v)
         const rad   = (angle * Math.PI) / 180
         result.push({

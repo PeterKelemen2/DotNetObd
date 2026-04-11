@@ -8,7 +8,7 @@ import { ARC_START_DEG, ARC_END_DEG, ARC_SWEEP_DEG, buildArcPath } from './gauge
  * @returns {{
  *   valueToAngle: (val: number) => number,
  *   displayValue: import('vue').ComputedRef<number>,
- *   formattedRpm: import('vue').ComputedRef<string>,
+ *   formattedValue: import('vue').ComputedRef<string>,
  *   isInRedline:  import('vue').ComputedRef<boolean>,
  *   needleAngleDeg: import('vue').ComputedRef<number>,
  *   fullArcPath:    import('vue').ComputedRef<string>,
@@ -34,7 +34,7 @@ export function useGaugeMath(props) {
   const displayValue = computed(() => props.value / props.multiplier)
 
   /** Formatted raw value for the digital readout */
-  const formattedRpm = computed(() => props.value.toLocaleString())
+  const formattedValue = computed(() => props.value.toLocaleString())
 
   /** Whether the needle is currently in the redline zone */
   const isInRedline = computed(() => displayValue.value >= props.redlineThreshold)
@@ -71,7 +71,7 @@ export function useGaugeMath(props) {
   return {
     valueToAngle,
     displayValue,
-    formattedRpm,
+    formattedValue,
     isInRedline,
     needleAngleDeg,
     fullArcPath,
