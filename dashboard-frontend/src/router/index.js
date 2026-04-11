@@ -4,6 +4,7 @@ import DashboardView from '@/views/DashboardView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 import ComponentLibraryView from "@/views/ComponentLibraryView.vue";
 import DashComponentLibraryView from "@/views/DashComponentLibraryView.vue";
+import DashTestView from "@/views/DashTestView.vue";
 
 const routes = [
     {
@@ -25,6 +26,11 @@ const routes = [
         path: '/dash-components',
         name: 'Dashboard Component Library',
         component: DashComponentLibraryView
+    },
+    {
+        path: '/dash-test',
+        name: 'Dashboard Test',
+        component: DashTestView
     }
 ]
 

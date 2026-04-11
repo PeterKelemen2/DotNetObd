@@ -35,11 +35,16 @@
 }
 
 html, body {
+  height: 100%;
   font-family: var(--font-sans);
   background-color: #f8fafb;
   color: #1a1a1a;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+#app {
+  height: 100%;
 }
 
 /* ─── Transition helpers ─────────────────────────────────────────────────── */
