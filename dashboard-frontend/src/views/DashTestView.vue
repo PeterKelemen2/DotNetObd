@@ -1,18 +1,57 @@
 <script setup>
-import { ref, computed } from "vue";
-import RpmGauge        from "@/components/dashboard/RpmGauge.vue";
-import SpeedGauge      from "@/components/dashboard/SpeedGauge.vue";
-import ThrottleGauge   from "@/components/dashboard/ThrottleGauge.vue";
-import CoolantGauge    from "@/components/dashboard/CoolantGauge.vue";
-import StarfieldBackground from "@/components/dashboard/StarfieldBackgroundGL.vue";
+import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { useObdSnapshot } from '@/composables/useObdSnapshot'
+import RpmGauge from '@/components/dashboard/RpmGauge.vue'
+import SpeedGauge from '@/components/dashboard/SpeedGauge.vue'
+import ThrottleGauge from '@/components/dashboard/ThrottleGauge.vue'
+import CoolantGauge from '@/components/dashboard/CoolantGauge.vue'
+import StarfieldBackground from '@/components/dashboard/StarfieldBackgroundGL.vue'
 
-const gaugeSize      = 500
+const gaugeSize = 500
 const gaugeSizeSmall = 300
+const pollIntervalMs = 100
 
-const interactiveRpm      = ref(2000)
-const interactiveSpeed    = ref(30)
-const interactiveCoolant  = ref(30)
-const interactiveThrottle = ref(30)
+const {
+  statusText,
+  statusBadgeClass,
+  timestampLabel,
+  rows,
+  rpm,
+  speed,
+  coolant,
+  throttle,
+  refresh,
+} = useObdSnapshot()
+
+const liveRpm = computed(() => rpm.value ?? 0)
+const liveSpeed = computed(() => speed.value ?? 0)
+const liveCoolant = computed(() => coolant.value ?? 0)
+const liveThrottle = computed(() => throttle.value ?? 0)
+
+let pollHandle = null
+
+onMounted(async () => {
+  try {
+    await refresh()
+  } catch {
+    // Keep defaults until API is reachable.
+  }
+
+  pollHandle = window.setInterval(async () => {
+    try {
+      await refresh()
+    } catch {
+      // Keep last good values when a poll fails.
+    }
+  }, pollIntervalMs)
+})
+
+onBeforeUnmount(() => {
+  if (pollHandle != null) {
+    window.clearInterval(pollHandle)
+    pollHandle = null
+  }
+})
 
 /**
  * Fan-curve control points: [speed km/h, warp 0–100]
@@ -20,20 +59,20 @@ const interactiveThrottle = ref(30)
  * as a fan controller that only spins up meaningfully under load.
  */
 const WARP_CURVE = [
-  [ 10,   1],   // stopped — field is frozen
-  [ 40,   5],   // city traffic — barely perceptible drift
-  [ 90,  12],   // open road
-  [130,  38],   // motorway cruise
-  [180,  72],   // fast motorway
-  [220, 100],   // top speed — full warp
+  [10, 1],
+  [40, 5],
+  [90, 12],
+  [130, 38],
+  [180, 72],
+  [220, 100],
 ]
 
 /**
- * Maps interactiveSpeed through the fan curve using piecewise smoothstep
+ * Maps live speed through the fan curve using piecewise smoothstep
  * interpolation — no sharp kinks, smooth ease-in/out between segments.
  */
 const warpSpeed = computed(() => {
-  const s = interactiveSpeed.value
+  const s = liveSpeed.value
   if (s <= WARP_CURVE[0][0]) return WARP_CURVE[0][1]
   const last = WARP_CURVE[WARP_CURVE.length - 1]
   if (s >= last[0]) return last[1]
@@ -43,7 +82,7 @@ const warpSpeed = computed(() => {
     const [x2, y2] = WARP_CURVE[i]
     if (s <= x2) {
       const t = (s - x1) / (x2 - x1)
-      const smooth = t * t * (3 - 2 * t)   // smoothstep: ease in + out
+      const smooth = t * t * (3 - 2 * t)
       return y1 + smooth * (y2 - y1)
     }
   }
@@ -52,88 +91,89 @@ const warpSpeed = computed(() => {
 </script>
 
 <template>
-  <!-- Outer wrapper must be positioned so the canvas can fill it with inset:0 -->
   <div class="dash-root">
+    <StarfieldBackground :interactive-speed="warpSpeed" :star-count="200" />
 
-    <!-- ── Starfield layer (sits behind everything) ── -->
-    <StarfieldBackground :interactive-speed="warpSpeed" :star-count="200"/>
-
-    <!-- ── Gauge cluster ── -->
     <div class="flex items-center justify-center h-full">
       <div class="gauge-cluster">
-        <CoolantGauge  :value="interactiveCoolant"  :size="gaugeSizeSmall" :show-border="true" />
-        <RpmGauge      :value="interactiveRpm"       :size="gaugeSize"      :show-border="true" />
-        <SpeedGauge    :value="interactiveSpeed"     :size="gaugeSize"      :show-border="true" />
-        <ThrottleGauge :value="interactiveThrottle"  :size="gaugeSizeSmall" :show-border="true" />
+        <CoolantGauge :value="liveCoolant" :size="gaugeSizeSmall" :show-border="true" />
+        <RpmGauge :value="liveRpm" :size="gaugeSize" :show-border="true" />
+        <SpeedGauge :value="liveSpeed" :size="gaugeSize" :show-border="true" />
+        <ThrottleGauge :value="liveThrottle" :size="gaugeSizeSmall" :show-border="true" />
       </div>
     </div>
 
-    <!-- ── Controls (dev helper) ── -->
-    <div class="speed-control">
-      <!-- Read-only: shows the mapped warp value so you can see the curve in action -->
+    <div class="data-overlay">
+      <div class="status-line">
+        <span class="status-pill" :class="statusBadgeClass">{{ statusText }}</span>
+        <span class="timestamp">{{ timestampLabel }}</span>
+      </div>
       <label class="speed-label">Warp: {{ warpSpeed.toFixed(1) }}</label>
-
-      <label class="speed-label">Coolant temp: {{ interactiveCoolant }}</label>
-      <input type="range" min="0" max="180" step="1"
-             v-model.number="interactiveCoolant" class="speed-slider" />
-
-      <label class="speed-label">RPM: {{ interactiveRpm }}</label>
-      <input type="range" min="0" max="7000" step="5"
-             v-model.number="interactiveRpm" class="speed-slider" />
-
-      <label class="speed-label">Speed: {{ interactiveSpeed }} km/h</label>
-      <input type="range" min="0" max="220" step="5"
-             v-model.number="interactiveSpeed" class="speed-slider" />
-
-      <label class="speed-label">Throttle: {{ interactiveThrottle }}%</label>
-      <input type="range" min="0" max="100" step="5"
-             v-model.number="interactiveThrottle" class="speed-slider" />
+      <label class="speed-label">Coolant: {{ liveCoolant.toFixed(1) }}</label>
+      <label class="speed-label">RPM: {{ liveRpm.toFixed(0) }}</label>
+      <label class="speed-label">Speed: {{ liveSpeed.toFixed(1) }} km/h</label>
+      <label class="speed-label">Throttle: {{ liveThrottle.toFixed(1) }}%</label>
+      <label class="speed-label">PIDs in snapshot: {{ rows.length }}</label>
     </div>
-
   </div>
 </template>
 
 <style scoped>
 .dash-root {
   position: relative;
-  width:    100%;
-  height:   100%;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
-  background: #05060f;   /* matches the canvas background so edges never flash */
+  background: #05060f;
 }
 
 .gauge-cluster {
-  position: relative;    /* above the canvas (z-index: 0) */
-  z-index:  1;
-  display:  flex;
-  align-items: flex-end; /* bottom-align gauges of different heights */
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
   gap: 1.5rem;
 }
 
-/* ── Warp-speed slider ── */
-.speed-control {
-  position:   absolute;
-  bottom:     1.5rem;
-  left:       50%;
-  transform:  translateX(-50%);
-  z-index:    2;
-  display:    flex;
+.data-overlay {
+  position: absolute;
+  bottom: 1.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.35rem;
+  padding: 0.75rem 1rem;
+  border-radius: 12px;
+  background: rgba(5, 6, 15, 0.55);
+  backdrop-filter: blur(4px);
+}
+
+.status-line {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.status-pill {
+  font-size: 0.8rem;
+  letter-spacing: 0.03em;
+}
+
+.timestamp {
+  color: #94a3b8;
+  font-family: 'Barlow', 'Rajdhani', monospace;
+  font-size: 0.8rem;
 }
 
 .speed-label {
-  color:       #94a3b8;
+  color: #94a3b8;
   font-family: 'Barlow', 'Rajdhani', monospace;
-  font-size:   0.8rem;
+  font-size: 0.8rem;
   letter-spacing: 0.06em;
   user-select: none;
 }
-
-.speed-slider {
-  width:  220px;
-  accent-color: #3b82f6;
-  cursor: pointer;
-}
 </style>
+

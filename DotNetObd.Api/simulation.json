@@ -1,0 +1,66 @@
+{
+  "defaultPhases": [
+    {
+      "direction": "Up",
+      "ticks": 4
+    },
+    {
+      "direction": "Flat",
+      "ticks": 3
+    },
+    {
+      "direction": "Down",
+      "ticks": 4
+    }
+  ],
+  "pids": [
+    {
+      "pidCode": "04",
+      "min": 0,
+      "max": 100,
+      "phases": null
+    },
+    {
+      "pidCode": "05",
+      "min": 70,
+      "max": 110,
+      "phases": null
+    },
+    {
+      "pidCode": "0C",
+      "min": 700,
+      "max": 7000,
+      "phases": null
+    },
+    {
+      "pidCode": "0D",
+      "min": 0,
+      "max": 220,
+      "phases": null
+    },
+    {
+      "pidCode": "10",
+      "min": 0,
+      "max": 100,
+      "phases": null
+    },
+    {
+      "pidCode": "11",
+      "min": 0,
+      "max": 100,
+      "phases": null
+    },
+    {
+      "pidCode": "FuelFlow",
+      "min": 0,
+      "max": 100,
+      "phases": null
+    },
+    {
+      "pidCode": "FuelLPer100Km",
+      "min": 0,
+      "max": 100,
+      "phases": null
+    }
+  ]
+}

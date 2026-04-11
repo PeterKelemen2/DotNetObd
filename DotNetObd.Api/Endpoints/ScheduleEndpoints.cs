@@ -1,5 +1,6 @@
 using DotNetObd.Api.Models;
 using DotNetObd.Api.Services;
+using DotNetObd.Obd.Models;
 
 namespace DotNetObd.Api.Endpoints;
 
@@ -25,11 +26,13 @@ public static class ScheduleEndpoints
             }
 
             // Validate trigger fields and PID codes
-
             foreach (var trigger in document.Triggers)
             {
                 if (!registry.TryGet(trigger.WatchedPid, out _))
                     return Results.BadRequest(new { error = $"Unknown watched PID: {trigger.WatchedPid}" });
+
+                if (!Enum.TryParse<DeltaDirection>(trigger.Direction, ignoreCase: true, out var direction))
+                    return Results.BadRequest(new { error = $"Invalid trigger direction '{trigger.Direction}'. Use Any, Increase, or Decrease." });
 
                 if (trigger.DeltaThreshold <= 0)
                     return Results.BadRequest(new { error = "Trigger deltaThreshold must be greater than 0." });
@@ -40,6 +43,9 @@ public static class ScheduleEndpoints
                 var unknownAffected = trigger.AffectedPids.Where(c => !registry.TryGet(c, out _)).ToList();
                 if (unknownAffected.Count > 0)
                     return Results.BadRequest(new { error = "Unknown affected PID codes.", codes = unknownAffected });
+
+                // Persist normalized enum text to avoid case-variant drift in schedule.json.
+                trigger.Direction = direction.ToString();
             }
 
             store.Save(document);
@@ -50,4 +56,3 @@ public static class ScheduleEndpoints
         return app;
     }
 }
-

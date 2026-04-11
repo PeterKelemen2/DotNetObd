@@ -89,9 +89,6 @@ public sealed class ObdService : IDisposable
         var now = stopwatch.ElapsedMilliseconds;
         var fastestInterval = schedule.Groups.Keys.Min();
 
-        // Evaluate triggers against previous cycle's values before polling
-        EvaluateTriggers(schedule, now);
-
         var snapshot = new PidSnapshot
         {
             TimestampMs = now,
@@ -129,7 +126,12 @@ public sealed class ObdService : IDisposable
             }
         }
 
-        // Snapshot current values of all watched PIDs for the next cycle's delta calculation
+        var triggerNow = stopwatch.ElapsedMilliseconds;
+
+        // Evaluate triggers after polling so deltas compare previous cycle vs freshly queried values.
+        EvaluateTriggers(schedule, triggerNow);
+
+        // Snapshot current values of all watched PIDs for the next cycle's delta calculation.
         foreach (var trigger in schedule.Triggers)
         {
             var code = trigger.WatchedPid.Pid;
@@ -165,10 +167,10 @@ public sealed class ObdService : IDisposable
 
             bool fires = trigger.Direction switch
             {
-                DeltaDirection.Any      => Math.Abs(delta) >= trigger.DeltaThreshold,
+                DeltaDirection.Any => Math.Abs(delta) >= trigger.DeltaThreshold,
                 DeltaDirection.Increase => delta >= trigger.DeltaThreshold,
                 DeltaDirection.Decrease => delta <= -trigger.DeltaThreshold,
-                _                       => false
+                _ => false
             };
 
             if (!fires) continue;
@@ -179,9 +181,23 @@ public sealed class ObdService : IDisposable
                 foreach (var ecuPid in ResolveCascade(affected, pidIndex, visited))
                 {
                     var expiry = now + trigger.DurationMs;
-                    // Take the maximum expiry if already promoted by another trigger
-                    if (!_promotedUntilMs.TryGetValue(ecuPid.Pid, out var existing) || expiry > existing)
+                    _promotedUntilMs.TryGetValue(ecuPid.Pid, out var existing);
+                    var shouldUpdate = expiry > existing;
+                    if (shouldUpdate)
                         _promotedUntilMs[ecuPid.Pid] = expiry;
+
+                    if (shouldUpdate)
+                    {
+                        Console.WriteLine(
+                            "[Scheduler] Promotion: watched {0} ({1:0.###}->{2:0.###}, d={3:0.###}) -> {4} for {5}ms (until {6}ms)",
+                            trigger.WatchedPid.Name,
+                            previous.Value,
+                            current.Value,
+                            delta,
+                            ecuPid.Name,
+                            trigger.DurationMs,
+                            expiry);
+                    }
                 }
             }
         }

@@ -5,12 +5,15 @@ public class SimulationDocument
     /// <summary>Fallback phases used for any PID without an explicit entry.</summary>
     public List<SimPhase> DefaultPhases { get; set; } =
     [
-        new SimPhase { Direction = SimDirection.Up,   Ticks = 4 },
-        new SimPhase { Direction = SimDirection.Flat,  Ticks = 3 },
-        new SimPhase { Direction = SimDirection.Down,  Ticks = 4 },
+        new SimPhase { Direction = SimDirection.Up, Ticks = 4 },
+        new SimPhase { Direction = SimDirection.Flat, Ticks = 3 },
+        new SimPhase { Direction = SimDirection.Down, Ticks = 4 },
     ];
 
-    /// <summary>Per-PID simulation configuration. PIDs not listed use DefaultPhases with min=0, max=100.</summary>
+    /// <summary>
+    /// Per-PID simulation configuration. PIDs not listed use DefaultPhases and
+    /// min/max defaults from SimulationOptions in appsettings.
+    /// </summary>
     public List<SimPidConfig> Pids { get; set; } = [];
 }
 
@@ -31,4 +34,3 @@ public class SimPhase
 }
 
 public enum SimDirection { Up, Flat, Down }
-

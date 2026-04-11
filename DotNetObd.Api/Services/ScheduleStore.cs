@@ -68,7 +68,7 @@ public class ScheduleStore
         foreach (var trigger in _current.Triggers)
         {
             if (!_registry.TryGet(trigger.WatchedPid, out var watchedPid)) continue;
-            if (!Enum.TryParse<DeltaDirection>(trigger.Direction, out var direction)) continue;
+            if (!Enum.TryParse<DeltaDirection>(trigger.Direction, ignoreCase: true, out var direction)) continue;
             if (trigger.DeltaThreshold <= 0 || trigger.DurationMs <= 0) continue;
 
             var affected = trigger.AffectedPids
@@ -104,6 +104,4 @@ public class ScheduleStore
         }
     }
 }
-
-
 

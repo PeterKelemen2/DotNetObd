@@ -9,6 +9,29 @@ builder.Services.AddOpenApi();
 builder.Services.AddRazorPages();
 
 builder.Services.Configure<ObdOptions>(builder.Configuration.GetSection(ObdOptions.SectionName));
+builder.Services.Configure<SimulationOptions>(builder.Configuration.GetSection(SimulationOptions.SectionName));
+var allowedOrigins = builder.Configuration.GetSection(CorsOptions.SectionName)
+    .Get<CorsOptions>()?.AllowedOrigins ?? [];
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("FrontendCors", policy =>
+    {
+        if (allowedOrigins.Length == 0)
+        {
+            // Keep the API locked down unless origins are configured.
+            policy.WithOrigins("http://localhost:5173");
+        }
+        else
+        {
+            policy.WithOrigins(allowedOrigins);
+        }
+
+        policy.AllowAnyHeader();
+        policy.AllowAnyMethod();
+    });
+});
+
 builder.Services.AddSingleton<PidRegistry>();
 builder.Services.AddSingleton<ScheduleStore>();
 builder.Services.AddSingleton<ObdSettingsStore>();
@@ -26,6 +49,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 
 app.UseHttpsRedirection();
+app.UseCors("FrontendCors");
 app.UseStaticFiles();
 app.MapRazorPages();
 app.MapObdEndpoints();

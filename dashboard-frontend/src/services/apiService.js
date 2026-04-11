@@ -7,8 +7,13 @@ const client = axios.create({
 
 // GET /obd/snapshot
 // Returns: { connectionStatus, timestampMs, values: { [pidCode]: { name, value } } }
-export function getSnapshot() {
+export function getDashboardSnapshot() {
     return client.get('/obd/snapshot').then(r => r.data)
+}
+
+// Backward-compatible alias.
+export function getSnapshot() {
+    return getDashboardSnapshot()
 }
 
 // GET /obd/status
@@ -40,4 +45,3 @@ export function getSettings() {
 export function saveSettings(serialPort, baudRate) {
     return client.post('/api/settings', { serialPort, baudRate }).then(r => r.data)
 }
-
