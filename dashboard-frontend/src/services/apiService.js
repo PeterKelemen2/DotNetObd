@@ -6,7 +6,7 @@ const client = axios.create({
 })
 
 // GET /obd/snapshot
-// Returns: { connectionStatus, timestampMs, values: { [pidCode]: { name, value } } }
+// Returns: { connectionStatus, timestampMs, values: { [pidCode]: number|null } }
 export function getDashboardSnapshot() {
     return client.get('/obd/snapshot').then(r => r.data)
 }
@@ -32,6 +32,12 @@ export function getStatus() {
 // Returns: { schedule: { groups, triggers }, pids }
 export function getSchedule() {
     return client.get('/api/schedule').then(r => r.data)
+}
+
+// GET /api/schedule (metadata-only convenience)
+// Returns: [{ code, name, unit, formatHint, isCalculated, dependencyCodes }]
+export function getPidRegistry() {
+    return getSchedule().then(data => data?.pids ?? [])
 }
 
 // POST /api/schedule

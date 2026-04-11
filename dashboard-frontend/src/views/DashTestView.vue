@@ -20,42 +20,41 @@ const {
   speed,
   coolant,
   throttle,
-  refresh,
+  maf,
+  engLoad,
+  getPidUnit,
+  startAutoPolling,
+  stopAutoPolling,
 } = useObdSnapshot()
 
 const liveRpm = computed(() => rpm.value ?? 0)
 const liveSpeed = computed(() => speed.value ?? 0)
 const liveCoolant = computed(() => coolant.value ?? 0)
 const liveThrottle = computed(() => throttle.value ?? 0)
+const liveMaf = computed(() => maf.value ?? 0)
+const liveEngLoad = computed(() => engLoad.value ?? 0)
 
-let pollHandle = null
+const rpmUnit = computed(() => getPidUnit('0C'))
+const speedUnit = computed(() => getPidUnit('0D'))
+const coolantUnit = computed(() => getPidUnit('05'))
+const throttleUnit = computed(() => getPidUnit('11'))
+const mafUnit = computed(() => getPidUnit('10'))
+const engLoadUnit = computed(() => getPidUnit('04'))
 
-onMounted(async () => {
-  try {
-    await refresh()
-  } catch {
-    // Keep defaults until API is reachable.
-  }
-
-  pollHandle = window.setInterval(async () => {
-    try {
-      await refresh()
-    } catch {
-      // Keep last good values when a poll fails.
-    }
-  }, pollIntervalMs)
+onMounted(() => {
+  startAutoPolling({
+    snapshotIntervalMs: pollIntervalMs,
+    healthIntervalMs: 1000,
+  })
 })
 
 onBeforeUnmount(() => {
-  if (pollHandle != null) {
-    window.clearInterval(pollHandle)
-    pollHandle = null
-  }
+  stopAutoPolling()
 })
 
 /**
- * Fan-curve control points: [speed km/h, warp 0–100]
- * Near-zero output at city speeds, steep ramp on the motorway — same idea
+ * Fan-curve control points: [speed km/h, warp 0-100]
+ * Near-zero output at city speeds, steep ramp on the motorway - same idea
  * as a fan controller that only spins up meaningfully under load.
  */
 const WARP_CURVE = [
@@ -69,7 +68,7 @@ const WARP_CURVE = [
 
 /**
  * Maps live speed through the fan curve using piecewise smoothstep
- * interpolation — no sharp kinks, smooth ease-in/out between segments.
+ * interpolation - no sharp kinks, smooth ease-in/out between segments.
  */
 const warpSpeed = computed(() => {
   const s = liveSpeed.value
@@ -109,10 +108,12 @@ const warpSpeed = computed(() => {
         <span class="timestamp">{{ timestampLabel }}</span>
       </div>
       <label class="speed-label">Warp: {{ warpSpeed.toFixed(1) }}</label>
-      <label class="speed-label">Coolant: {{ liveCoolant.toFixed(1) }}</label>
-      <label class="speed-label">RPM: {{ liveRpm.toFixed(0) }}</label>
-      <label class="speed-label">Speed: {{ liveSpeed.toFixed(1) }} km/h</label>
-      <label class="speed-label">Throttle: {{ liveThrottle.toFixed(1) }}%</label>
+      <label class="speed-label">Coolant: {{ liveCoolant.toFixed(1) }} {{ coolantUnit }}</label>
+      <label class="speed-label">RPM: {{ liveRpm.toFixed(0) }} {{ rpmUnit }}</label>
+      <label class="speed-label">Speed: {{ liveSpeed.toFixed(1) }} {{ speedUnit }}</label>
+      <label class="speed-label">Throttle: {{ liveThrottle.toFixed(1) }} {{ throttleUnit }}</label>
+      <label class="speed-label">MAF: {{ liveMaf.toFixed(1) }} {{ mafUnit }}</label>
+      <label class="speed-label">Engine Load: {{ liveEngLoad.toFixed(1) }} {{ engLoadUnit }}</label>
       <label class="speed-label">PIDs in snapshot: {{ rows.length }}</label>
     </div>
   </div>

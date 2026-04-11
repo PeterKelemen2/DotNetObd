@@ -52,6 +52,7 @@ app.UseHttpsRedirection();
 app.UseCors("FrontendCors");
 app.UseStaticFiles();
 app.MapRazorPages();
+app.MapHealthEndpoints();
 app.MapObdEndpoints();
 app.MapScheduleEndpoints();
 app.MapSettingsEndpoints();

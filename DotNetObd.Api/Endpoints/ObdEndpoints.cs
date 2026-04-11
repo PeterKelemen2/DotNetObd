@@ -8,7 +8,7 @@ public static class ObdEndpoints
 {
     public static WebApplication MapObdEndpoints(this WebApplication app)
     {
-        app.MapGet("/obd/snapshot", (ObdDataStore store) =>
+        app.MapGet("/obd/snapshot", (ObdDataStore store, PidRegistry registry) =>
         {
             var (status, _, snapshot) = store.Read();
 

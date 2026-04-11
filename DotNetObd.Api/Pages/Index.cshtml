@@ -1,4 +1,5 @@
 @page
+@using DotNetObd.Obd.Models
 @model DotNetObd.Api.Pages.IndexModel
 @{
     ViewData["Title"] = "Dashboard";
@@ -24,15 +25,32 @@
             <th>PID</th>
             <th>Name</th>
             <th>Value</th>
+            <th>Unit</th>
         </tr>
     </thead>
     <tbody id="values-body">
-        @foreach (var kvp in Model.Snapshot.Values)
+        @foreach (var kvp in Model.Snapshot.Values.OrderBy(v => v.Key))
         {
+            var meta = Model.PidMetaByCode.GetValueOrDefault(kvp.Key);
+            var hint = meta?.FormatHint ?? PidFormatHint.TwoDecimals;
+            var formatted = kvp.Value.HasValue
+                ? hint switch
+                {
+                    PidFormatHint.Integer => Math.Round(kvp.Value.Value).ToString("0"),
+                    PidFormatHint.OneDecimal => kvp.Value.Value.ToString("0.0"),
+                    PidFormatHint.TwoDecimals => kvp.Value.Value.ToString("0.00"),
+                    PidFormatHint.Percent => kvp.Value.Value.ToString("0.0"),
+                    _ => kvp.Value.Value.ToString("0.00")
+                }
+                : "N/A";
+
+            var unit = hint == PidFormatHint.Percent ? "%" : (meta?.Unit ?? "");
+
             <tr>
                 <td>@kvp.Key</td>
-                <td>@kvp.Value.Name</td>
-                <td>@(kvp.Value.Value?.ToString("0.00") ?? "N/A")</td>
+                <td>@(meta?.Name ?? kvp.Key)</td>
+                <td>@formatted</td>
+                <td>@unit</td>
             </tr>
         }
     </tbody>
@@ -43,8 +61,32 @@
         const STATUS_BADGE = {
             'connected':    'badge bg-success',
             'connecting':   'badge bg-warning text-dark',
-            'reconnecting': 'badge bg-danger'
+            'reconnecting': 'badge bg-danger',
+            'simulating':   'badge bg-info text-dark'
         };
+
+        const PID_META = @Html.Raw(Model.PidMetaJson);
+
+        function formatValue(value, formatHint) {
+            if (value == null) return 'N/A';
+
+            switch (formatHint) {
+                case 'Integer':
+                    return Math.round(value).toString();
+                case 'OneDecimal':
+                    return value.toFixed(1);
+                case 'TwoDecimals':
+                    return value.toFixed(2);
+                case 'Percent':
+                    return value.toFixed(1);
+                default:
+                    return value.toFixed(2);
+            }
+        }
+
+        function resolveUnit(formatHint, unit) {
+            return formatHint === 'Percent' ? '%' : (unit ?? '');
+        }
 
         async function refresh() {
             try {
@@ -59,13 +101,23 @@
                 document.getElementById('timestamp').textContent = data.timestampMs + ' ms';
 
                 document.getElementById('values-body').innerHTML =
-                    Object.entries(data.values).map(([pid, val]) => `
-                        <tr>
-                            <td>${pid}</td>
-                            <td>${val.name}</td>
-                            <td>${val.value != null ? val.value.toFixed(2) : 'N/A'}</td>
-                        </tr>`
-                    ).join('');
+                    Object.entries(data.values)
+                        .sort(([a], [b]) => a.localeCompare(b))
+                        .map(([pid, value]) => {
+                            const meta = PID_META[pid];
+                            const name = meta?.name ?? pid;
+                            const formatHint = meta?.formatHint ?? 'TwoDecimals';
+                            const unit = resolveUnit(formatHint, meta?.unit);
+
+                            return `
+                                <tr>
+                                    <td>${pid}</td>
+                                    <td>${name}</td>
+                                    <td>${formatValue(value, formatHint)}</td>
+                                    <td>${unit}</td>
+                                </tr>`;
+                        })
+                        .join('');
             } catch { /* keep last rendered values on error */ }
         }
 
