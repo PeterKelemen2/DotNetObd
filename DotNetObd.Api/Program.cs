@@ -28,6 +28,7 @@ app.UseStaticFiles();
 app.MapRazorPages();
 app.MapObdEndpoints();
 app.MapScheduleEndpoints();
+app.MapSettingsEndpoints();
 
 app.Run();
 

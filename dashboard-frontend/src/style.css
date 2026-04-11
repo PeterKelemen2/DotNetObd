@@ -1,1 +1,69 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,300..700;1,14..32,300..700&display=swap');
 @import 'tailwindcss';
+
+/* ─── Design Tokens ──────────────────────────────────────────────────────── */
+@theme {
+  /* Brand Colors */
+  --color-brand-dark:   #1F6F5F;
+  --color-brand:        #2FA084;
+  --color-brand-light:  #6FCF97;
+  --color-surface:      #EEEEEE;
+
+  /* Semantic aliases */
+  --color-brand-dark-hover: #185a4d;
+  --color-brand-hover:      #278c73;
+
+  /* Typography */
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+  /* Radii */
+  --radius-sm:  0.375rem;   /* 6px  */
+  --radius-md:  0.5rem;     /* 8px  */
+  --radius-lg:  0.75rem;    /* 12px */
+  --radius-xl:  1rem;       /* 16px */
+  --radius-2xl: 1.25rem;    /* 20px */
+  --radius-3xl: 1.5rem;     /* 24px */
+
+  /* Shadows */
+  --shadow-card:  0 2px 12px 0 rgb(0 0 0 / 0.07);
+  --shadow-modal: 0 20px 60px -10px rgb(0 0 0 / 0.25);
+}
+
+/* ─── Base ───────────────────────────────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  font-family: var(--font-sans);
+  background-color: #f8fafb;
+  color: #1a1a1a;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ─── Transition helpers ─────────────────────────────────────────────────── */
+.modal-enter-active,
+.modal-leave-active {
+  transition: opacity 0.25s ease;
+}
+.modal-enter-active .modal-panel,
+.modal-leave-active .modal-panel {
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s ease;
+}
+.modal-enter-from,
+.modal-leave-to {
+  opacity: 0;
+}
+.modal-enter-from .modal-panel {
+  transform: scale(0.94) translateY(8px);
+  opacity: 0;
+}
+.modal-leave-to .modal-panel {
+  transform: scale(0.96) translateY(4px);
+  opacity: 0;
+}
+
+.fade-enter-active, .fade-leave-active { transition: opacity 0.2s ease; }
+.fade-enter-from, .fade-leave-to       { opacity: 0; }
+
