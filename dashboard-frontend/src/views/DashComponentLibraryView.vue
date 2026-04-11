@@ -3,10 +3,12 @@ import { ref } from 'vue'
 import RpmGauge from "@/components/dashboard/RpmGauge.vue";
 import BaseGauge from "@/components/dashboard/BaseGauge.vue";
 import SpeedGauge from "@/components/dashboard/SpeedGauge.vue";
+import CoolantGauge from "@/components/dashboard/CoolantGauge.vue";
 
 const gaugeSize = 270
 const interactiveRpm = ref(2000)
 const interactiveSpeed = ref(30)
+const interactiveCoolant = ref(30)
 </script>
 
 <template>
@@ -48,15 +50,15 @@ const interactiveSpeed = ref(30)
       <h2>Speed Gauge</h2>
       <div class="component-row">
         <div class="component-demo">
-          <h3>Default (0 RPM)</h3>
+          <h3>Default (0 km/h)</h3>
           <SpeedGauge :value="0" :size="gaugeSize" />
         </div>
         <div class="component-demo">
-          <h3>Mid Range (3500 RPM)</h3>
+          <h3>Mid Range (50 km/h)</h3>
           <SpeedGauge :value="50" :size="gaugeSize" />
         </div>
         <div class="component-demo">
-          <h3>Redline (6500 RPM)</h3>
+          <h3>Redline (120 km/h)</h3>
           <SpeedGauge :value="120" :size="gaugeSize"/>
         </div>
         <div class="component-demo">
@@ -70,7 +72,38 @@ const interactiveSpeed = ref(30)
               v-model.number="interactiveSpeed"
               class="rpm-slider"
           />
-          <span class="rpm-label">{{ interactiveSpeed.toLocaleString() }} Kmh</span>
+          <span class="rpm-label">{{ interactiveSpeed.toLocaleString() }} km/h</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="component-section">
+      <h2>Coolant Gauge</h2>
+      <div class="component-row">
+        <div class="component-demo">
+          <h3>Default (0 °C)</h3>
+          <CoolantGauge :value="0" :size="gaugeSize" />
+        </div>
+        <div class="component-demo">
+          <h3>Cool (40 °C)</h3>
+          <CoolantGauge :value="40" :size="gaugeSize" />
+        </div>
+        <div class="component-demo">
+          <h3>Operational (90 °C)</h3>
+          <CoolantGauge :value="90" :size="gaugeSize"/>
+        </div>
+        <div class="component-demo">
+          <h3>Interactive</h3>
+          <CoolantGauge :value="interactiveCoolant" :size="gaugeSize" :show-border="true" />
+          <input
+              type="range"
+              min="0"
+              max="220"
+              step="5"
+              v-model.number="interactiveCoolant"
+              class="rpm-slider"
+          />
+          <span class="rpm-label">{{ interactiveCoolant.toLocaleString() }} °C</span>
         </div>
       </div>
     </section>
