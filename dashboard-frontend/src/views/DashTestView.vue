@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { useObdSnapshot } from '@/composables/useObdSnapshot'
+import { usePidRegistry } from '@/composables/usePidRegistry'
 import RpmGauge from '@/components/dashboard/RpmGauge.vue'
 import SpeedGauge from '@/components/dashboard/SpeedGauge.vue'
 import ThrottleGauge from '@/components/dashboard/ThrottleGauge.vue'
@@ -22,10 +23,11 @@ const {
   throttle,
   maf,
   engLoad,
-  getPidUnit,
   startAutoPolling,
   stopAutoPolling,
 } = useObdSnapshot()
+
+const { ensureLoaded: loadPidRegistry, getPidUnit } = usePidRegistry()
 
 const liveRpm = computed(() => rpm.value ?? 0)
 const liveSpeed = computed(() => speed.value ?? 0)
@@ -41,7 +43,8 @@ const throttleUnit = computed(() => getPidUnit('11'))
 const mafUnit = computed(() => getPidUnit('10'))
 const engLoadUnit = computed(() => getPidUnit('04'))
 
-onMounted(() => {
+onMounted(async () => {
+  await loadPidRegistry()
   startAutoPolling({
     snapshotIntervalMs: pollIntervalMs,
     healthIntervalMs: 1000,
