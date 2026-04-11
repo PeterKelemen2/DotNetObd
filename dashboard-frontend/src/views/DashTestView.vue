@@ -216,16 +216,22 @@ const warpSpeed = computed(() => {
         <span class="status-pill" :class="statusBadgeClass">{{ statusText }}</span>
         <span class="timestamp">{{ timestampLabel }}</span>
       </div>
-      <label class="speed-label">Warp: {{ warpSpeed.toFixed(1) }}</label>
-      <label class="speed-label">Coolant: {{ liveCoolant.toFixed(1) }} {{ coolantUnit }}</label>
-      <label class="speed-label">Intake Temp: {{ liveIntakeTemp.toFixed(1) }} {{ intakeTempUnit }}</label>
-      <label class="speed-label">RPM: {{ liveRpm.toFixed(0) }} {{ rpmUnit }}</label>
-      <label class="speed-label">Speed: {{ liveSpeed.toFixed(1) }} {{ speedUnit }}</label>
-      <label class="speed-label">Throttle: {{ liveThrottle.toFixed(1) }} {{ throttleUnit }}</label>
-      <label class="speed-label">MAF: {{ liveMaf.toFixed(1) }} {{ mafUnit }}</label>
-      <label class="speed-label">Engine Load: {{ liveEngLoad.toFixed(1) }} {{ engLoadUnit }}</label>
-      <label class="speed-label">Fuel Level: {{ liveFuelLevel.toFixed(1) }} {{ fuelLevelUnit }}</label>
-      <label class="speed-label">PIDs in snapshot: {{ rows.length }}</label>
+      <div class="grid grid-cols-2 gap-4 mt-1">
+        <div class="flex flex-col gap-1">
+          <label class="speed-label">Warp: {{ warpSpeed.toFixed(1) }}</label>
+          <label class="speed-label">Coolant: {{ liveCoolant.toFixed(1) }} {{ coolantUnit }}</label>
+          <label class="speed-label">Intake Temp: {{ liveIntakeTemp.toFixed(1) }} {{ intakeTempUnit }}</label>
+          <label class="speed-label">RPM: {{ liveRpm.toFixed(0) }} {{ rpmUnit }}</label>
+          <label class="speed-label">Speed: {{ liveSpeed.toFixed(1) }} {{ speedUnit }}</label>
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="speed-label">Throttle: {{ liveThrottle.toFixed(1) }} {{ throttleUnit }}</label>
+          <label class="speed-label">MAF: {{ liveMaf.toFixed(1) }} {{ mafUnit }}</label>
+          <label class="speed-label">Engine Load: {{ liveEngLoad.toFixed(1) }} {{ engLoadUnit }}</label>
+          <label class="speed-label">Fuel Level: {{ liveFuelLevel.toFixed(1) }} {{ fuelLevelUnit }}</label>
+          <label class="speed-label">PIDs in snapshot: {{ rows.length }}</label>
+        </div>
+      </div>
     </div>
   </div>
 </template>
