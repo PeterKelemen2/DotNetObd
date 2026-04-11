@@ -37,7 +37,7 @@ public class PidRegistry
                     ? calc.DependencyPids.ToArray()
                     : Array.Empty<string>();
 
-                entries.Add((new PidInfo(pid.Pid, pid.Name, isCalc, deps), pid));
+                entries.Add((new PidInfo(pid.Pid, pid.Name, pid.Unit, pid.FormatHint, isCalc, deps), pid));
             }
         }
 
@@ -47,4 +47,3 @@ public class PidRegistry
 
     public bool TryGet(string code, out IObdPid pid) => _byCode.TryGetValue(code, out pid!);
 }
-

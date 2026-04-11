@@ -9,13 +9,15 @@ namespace DotNetObd.Obd.Pids;
 public static class CalculatedPids
 {
     /// <summary>
-    /// Fuel flow rate derived from MAF. Formula: MAF / (AFR × ρ_fuel) × 3600. Unit: L/h.
+    /// Fuel flow rate derived from MAF. Formula: MAF / (AFR x rho_fuel) x 3600. Unit: L/h.
     /// Returns <c>null</c> if MAF is not available.
     /// </summary>
-    [ObdPidInfo("FuelFlow", "10")]   // depends on MassAirFlow (code "10")
+    [ObdPidInfo("FuelFlow", "10")]
     public static readonly CalculatedPid<double> FuelFlowPid = new(
         "FuelFlow",
         "Fuel Flow",
+        "L/h",
+        PidFormatHint.TwoDecimals,
         sensors =>
         {
             if (!sensors.TryGetValue(StandardPids.MassAirFlow.Pid, out var maf) || maf == null)
@@ -26,17 +28,19 @@ public static class CalculatedPids
 
             return (maf.Value / (afr * fuelDensity)) * 3600.0;
         },
-        StandardPids.MassAirFlow.Pid   // ECU dependency
+        StandardPids.MassAirFlow.Pid
     );
 
     /// <summary>
     /// Fuel consumption derived from fuel flow and vehicle speed. Unit: L/100 km.
     /// Returns <c>null</c> if speed is zero or unavailable.
     /// </summary>
-    [ObdPidInfo("FuelLPer100Km", "0D", "FuelFlow")]   // depends on VehicleSpeed ("0D") and FuelFlowPid ("FuelFlow")
+    [ObdPidInfo("FuelLPer100Km", "0D", "FuelFlow")]
     public static readonly CalculatedPid<double> FuelPer100KmPid = new(
         "FuelLPer100Km",
         "Liter Per 100Km",
+        "L/100km",
+        PidFormatHint.OneDecimal,
         sensors =>
         {
             var fuelLh = FuelFlowPid.Decoder(sensors);
@@ -47,7 +51,7 @@ public static class CalculatedPids
 
             return (fuelLh.Value / speed.Value) * 100.0;
         },
-        StandardPids.VehicleSpeed.Pid, // ECU dependency
-        FuelFlowPid.Pid                // calculated dependency → resolves to MassAirFlow transitively
+        StandardPids.VehicleSpeed.Pid,
+        FuelFlowPid.Pid
     );
 }
