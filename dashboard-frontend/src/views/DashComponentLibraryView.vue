@@ -4,11 +4,13 @@ import RpmGauge from "@/components/dashboard/RpmGauge.vue";
 import BaseGauge from "@/components/dashboard/BaseGauge.vue";
 import SpeedGauge from "@/components/dashboard/SpeedGauge.vue";
 import CoolantGauge from "@/components/dashboard/CoolantGauge.vue";
+import ThrottleBarGauge from "@/components/dashboard/ThrottleBarGauge.vue";
 
 const gaugeSize = 270
 const interactiveRpm = ref(2000)
 const interactiveSpeed = ref(30)
 const interactiveCoolant = ref(30)
+const interactiveThrottle = ref(30)
 </script>
 
 <template>
@@ -104,6 +106,37 @@ const interactiveCoolant = ref(30)
               class="rpm-slider"
           />
           <span class="rpm-label">{{ interactiveCoolant.toLocaleString() }} °C</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="component-section">
+      <h2>Throttle Bar Gauge</h2>
+      <div class="component-row">
+        <div class="component-demo">
+          <h3>Default (0 °C)</h3>
+          <ThrottleBarGauge :value="0" :size="gaugeSize" />
+        </div>
+        <div class="component-demo">
+          <h3>Cool (40 °C)</h3>
+          <ThrottleBarGauge :value="40" :size="gaugeSize" />
+        </div>
+        <div class="component-demo">
+          <h3>Operational (90 °C)</h3>
+          <ThrottleBarGauge :value="90" :size="gaugeSize"/>
+        </div>
+        <div class="component-demo">
+          <h3>Interactive</h3>
+          <ThrottleBarGauge :value="interactiveThrottle"  :show-border="true" />
+          <input
+              type="range"
+              min="0"
+              max="100"
+              step="2"
+              v-model.number="interactiveThrottle"
+              class="rpm-slider"
+          />
+          <span class="rpm-label">{{ interactiveThrottle.toLocaleString() }} %</span>
         </div>
       </div>
     </section>
