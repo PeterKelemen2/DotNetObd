@@ -24,9 +24,10 @@ export const faceRadius       = R + TRACK_WIDTH / 2 + 30
 
 // ─── Needle constants ─────────────────────────────────────────────────────────
 
-export const NEEDLE_LENGTH = R - TRACK_WIDTH / 2 + 26
-export const NEEDLE_WIDTH  = 4
-export const NEEDLE_TAIL   = 18
+export const NEEDLE_LENGTH    = R - TRACK_WIDTH / 2 + 12
+export const NEEDLE_TIP_WIDTH = 1.5   // half-width at the tip (flat end)
+export const NEEDLE_WIDTH     = 4     // half-width at the widest point (base)
+export const NEEDLE_TAIL      = 18
 
 // ─── Pure Math Helpers ────────────────────────────────────────────────────────
 
