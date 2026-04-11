@@ -16,6 +16,19 @@ const gaugeSize = 500
 const gaugeSizeSmall = 235
 const pollIntervalMs = 100
 
+const minClusterScale = 0.55
+const rootPaddingPx = 24
+const overlayGapPx = 16
+const topPaddingPx = 16
+
+const dashRootRef = ref(null)
+const gaugeClusterRef = ref(null)
+const dataOverlayRef = ref(null)
+const clusterScale = ref(1)
+
+let resizeObserver = null
+let scaleFrameHandle = null
+
 const {
   statusText,
   statusBadgeClass,
@@ -75,6 +88,36 @@ const fuelLevelFormatHint = computed(() => getPidMeta('2F')?.formatHint ?? 'Perc
 let animationHandle = null
 let lastFrameTs = 0
 
+function recalculateClusterScale() {
+  if (!dashRootRef.value || !gaugeClusterRef.value) return
+
+  const rootRect = dashRootRef.value.getBoundingClientRect()
+  const clusterRect = gaugeClusterRef.value.getBoundingClientRect()
+  const overlayRect = dataOverlayRef.value?.getBoundingClientRect() ?? null
+
+  if (clusterRect.width <= 0 || clusterRect.height <= 0) return
+
+  const currentScale = Math.max(clusterScale.value, 0.0001)
+  const baseClusterWidth = clusterRect.width / currentScale
+  const baseClusterHeight = clusterRect.height / currentScale
+
+  const overlayReserve = overlayRect ? overlayRect.height + overlayGapPx : 0
+  const availableWidth = Math.max(1, rootRect.width - rootPaddingPx * 2)
+  const availableHeight = Math.max(1, rootRect.height - topPaddingPx - overlayReserve)
+
+  const nextScale = Math.min(1, availableWidth / baseClusterWidth, availableHeight / baseClusterHeight)
+  clusterScale.value = Math.max(minClusterScale, nextScale)
+}
+
+function scheduleClusterScaleRecalc() {
+  if (scaleFrameHandle != null) return
+
+  scaleFrameHandle = window.requestAnimationFrame(() => {
+    scaleFrameHandle = null
+    recalculateClusterScale()
+  })
+}
+
 function smoothTowards(current, target, dtMs, tauMs = 180) {
   const alpha = 1 - Math.exp(-dtMs / tauMs)
   return current + (target - current) * alpha
@@ -105,6 +148,16 @@ onMounted(async () => {
 
   // Start smoothing loop after polling starts.
   animationHandle = window.requestAnimationFrame(animationTick)
+
+  window.addEventListener('resize', scheduleClusterScaleRecalc)
+  window.visualViewport?.addEventListener('resize', scheduleClusterScaleRecalc)
+
+  resizeObserver = new ResizeObserver(scheduleClusterScaleRecalc)
+  if (dashRootRef.value) resizeObserver.observe(dashRootRef.value)
+  if (gaugeClusterRef.value) resizeObserver.observe(gaugeClusterRef.value)
+  if (dataOverlayRef.value) resizeObserver.observe(dataOverlayRef.value)
+
+  scheduleClusterScaleRecalc()
 })
 
 onBeforeUnmount(() => {
@@ -113,6 +166,19 @@ onBeforeUnmount(() => {
   if (animationHandle != null) {
     window.cancelAnimationFrame(animationHandle)
     animationHandle = null
+  }
+
+  if (scaleFrameHandle != null) {
+    window.cancelAnimationFrame(scaleFrameHandle)
+    scaleFrameHandle = null
+  }
+
+  window.removeEventListener('resize', scheduleClusterScaleRecalc)
+  window.visualViewport?.removeEventListener('resize', scheduleClusterScaleRecalc)
+
+  if (resizeObserver != null) {
+    resizeObserver.disconnect()
+    resizeObserver = null
   }
 })
 
@@ -154,11 +220,15 @@ const warpSpeed = computed(() => {
 </script>
 
 <template>
-  <div class="dash-root">
+  <div ref="dashRootRef" class="dash-root">
     <StarfieldBackground :interactive-speed="warpSpeed" :star-count="200" />
 
     <div class="flex items-center justify-center h-full">
-      <div class="gauge-cluster">
+      <div
+        ref="gaugeClusterRef"
+        class="gauge-cluster"
+        :style="{ transform: `scale(${clusterScale})` }"
+      >
         <div class="flex flex-col gap-4">
           <IntakeTempGauge
             :value="liveIntakeTemp"
@@ -211,7 +281,7 @@ const warpSpeed = computed(() => {
       </div>
     </div>
 
-    <div class="data-overlay">
+    <div ref="dataOverlayRef" class="data-overlay">
       <div class="status-line">
         <span class="status-pill" :class="statusBadgeClass">{{ statusText }}</span>
         <span class="timestamp">{{ timestampLabel }}</span>
@@ -251,6 +321,8 @@ const warpSpeed = computed(() => {
   display: flex;
   align-items: flex-end;
   gap: 1.5rem;
+  transform-origin: center center;
+  transition: transform 120ms ease-out;
 }
 
 .data-overlay {
