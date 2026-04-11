@@ -17,7 +17,7 @@
         <filter :id="`needle-shadow-${uid}`" x="-50%" y="-50%" width="200%" height="200%">
           <feDropShadow
               dx="0"
-              dy="2"
+              dy="0"
               stdDeviation="3"
               :flood-color="needleShadowColor"
               flood-opacity="0.7"
@@ -136,7 +136,7 @@
               :y1="tick.outerY"
               :x2="tick.innerX"
               :y2="tick.innerY"
-              stroke="#334155"
+              stroke="#ededed"
               stroke-width="1"
               stroke-linecap="round"
           />
@@ -261,8 +261,8 @@ const CY = SVG_SIZE / 2        // 150
 // Arc geometry
 // Start: 225° (7–8 o'clock), End: 315° total sweep = 270°
 // In SVG, 0° is at 3 o'clock, angles increase clockwise.
-const ARC_START_DEG = 135      // 7–8 o'clock position
-const ARC_END_DEG   = 405     // = 225 + 270 → equivalent to 135° (4–5 o'clock)
+const ARC_START_DEG = 135
+const ARC_END_DEG   = 405
 const ARC_SWEEP_DEG = ARC_END_DEG - ARC_START_DEG  // 270°
 
 const R           = 108        // arc radius
@@ -380,21 +380,22 @@ const redlineArcPath = computed(() => {
 // The <g> transform rotates it to the correct angle.
 // This makes the math clean and the rotation intuitive.
 
-const NEEDLE_LENGTH  = R - TRACK_WIDTH / 2 - 4  // tip reaches inner edge of arc
+const NEEDLE_LENGTH  = R - TRACK_WIDTH / 2 + 26  // tip reaches inner edge of arc
 const NEEDLE_WIDTH   = 4    // half-width at widest point
-const NEEDLE_TAIL    = 22   // tail length past center
+const NEEDLE_TAIL    = 18   // tail length past center
 
 /** Needle polygon points (pointing up, centered at origin, rotated via transform) */
 const needlePoints = computed(() => {
   // tip (up), right base, left base
-  const tip   = `${CX},${CY - NEEDLE_LENGTH}`
-  const right = `${CX + NEEDLE_WIDTH},${CY + NEEDLE_TAIL}`
-  const left  = `${CX - NEEDLE_WIDTH},${CY + NEEDLE_TAIL}`
+  const tip   = `${CX},${CY + NEEDLE_LENGTH}`
+  const right = `${CX + NEEDLE_WIDTH},${CY - NEEDLE_TAIL}`
+  const left  = `${CX - NEEDLE_WIDTH},${CY - NEEDLE_TAIL}`
   return `${tip} ${right} ${left}`
 })
 
 const needleBasePoints = computed(() => {
-  const r = HUB_RADIUS + 2
+  // const r = HUB_RADIUS + 2
+  const r = 0 // Setting this to 0 makes it disappear
   return `${CX},${CY + NEEDLE_TAIL + 4} ${CX - r},${CY + r} ${CX + r},${CY + r}`
 })
 
