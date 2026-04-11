@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import defaultOverlayImage from '../../assets/Ford_Focus_Mk_I_wordmark.svg'
+import { formatByHint } from '@/utils/formatByHint'
 
 // ─── Dynamic layout — all positions derived from props.width / props.height ──
 // The SVG viewBox is set to props.width × props.height so the coordinate system
@@ -13,6 +14,7 @@ const props = defineProps({
   min:              { type: Number, default: 0 },
   max:              { type: Number, default: 10 },
   multiplier:       { type: Number, default: 1 },
+  formatHint:       { type: String, default: 'Default' },
   needleColor:      { type: String,  default: '#ff3b3b' },
   showBorder:       { type: Boolean, default: false },
   redlineThreshold: { type: Number, default: 8 },
@@ -123,11 +125,12 @@ function valueToX(val) {
   return BAR_X.value + normalized * BAR_W.value
 }
 
-const displayValue   = computed(() => props.value / props.multiplier)
-const formattedValue = computed(() => props.value.toLocaleString())
-const isInRedline    = computed(() => displayValue.value >= props.redlineThreshold)
-const currentX       = computed(() => valueToX(displayValue.value))
-const redlineX       = computed(() => valueToX(props.redlineThreshold))
+const displayValue = computed(() => props.value / props.multiplier)
+const formattedValue = computed(() =>
+  formatByHint(props.value, props.formatHint, { includePercentSymbol: false }))
+const isInRedline = computed(() => displayValue.value >= props.redlineThreshold)
+const currentX = computed(() => valueToX(displayValue.value))
+const redlineX = computed(() => valueToX(props.redlineThreshold))
 
 // ─── Bar fill geometry ────────────────────────────────────────────────────────
 
