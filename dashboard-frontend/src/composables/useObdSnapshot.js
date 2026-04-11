@@ -118,9 +118,11 @@ export function useObdSnapshot() {
   const rpm = computed(() => getByPid(snapshot.value.values, '0C'))
   const speed = computed(() => getByPid(snapshot.value.values, '0D'))
   const coolant = computed(() => getByPid(snapshot.value.values, '05'))
-  const throttle = computed(() => getByPid(snapshot.value.values, '11'))
+  const intakeTemp = computed(() => getByPid(snapshot.value.values, '0F'))
   const maf = computed(() => getByPid(snapshot.value.values, '10'))
+  const throttle = computed(() => getByPid(snapshot.value.values, '11'))
   const engLoad = computed(() => getByPid(snapshot.value.values, '04'))
+  const fuelLevel = computed(() => getByPid(snapshot.value.values, '2F'))
 
   return {
     snapshot,
@@ -131,9 +133,11 @@ export function useObdSnapshot() {
     rpm,
     speed,
     coolant,
+    intakeTemp,
     throttle,
     maf,
     engLoad,
+    fuelLevel,
     isReconnecting,
     setSnapshot,
     refresh,

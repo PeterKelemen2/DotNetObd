@@ -20,10 +20,15 @@ public static class StandardPids
     public static readonly ObdPid<float> VehicleSpeed =
         new("01", "0D", "Speed", "km/h", PidFormatHint.Integer, bytes => Float(bytes));
 
-    /// <summary>Engine coolant temperature. Formula: A-40. Unit: °C.</summary>
+    /// <summary>Engine coolant temperature. Formula: A-40. Unit: degC.</summary>
     [ObdPidInfo("05")]
     public static readonly ObdPid<int> CoolantTemp =
         new("01", "05", "Coolant Temp", "degC", PidFormatHint.Integer, bytes => SingleByte(bytes, offset: -40));
+
+    /// <summary>Intake air temperature. Formula: A-40. Unit: degC.</summary>
+    [ObdPidInfo("0F")]
+    public static readonly ObdPid<int> IntakeAirTemp =
+        new("01", "0F", "Intake Air Temp", "degC", PidFormatHint.Integer, bytes => SingleByte(bytes, offset: -40));
 
     /// <summary>Throttle position. Unit: % (0-100).</summary>
     [ObdPidInfo("11")]
@@ -39,4 +44,9 @@ public static class StandardPids
     [ObdPidInfo("10")]
     public static readonly ObdPid<float> MassAirFlow =
         new("01", "10", "MAF", "g/s", PidFormatHint.TwoDecimals, bytes => FloatTwoBytes(bytes, scale: 0.01f));
+
+    /// <summary>Fuel level input. Formula: 100/255 * A. Unit: %.</summary>
+    [ObdPidInfo("2F")]
+    public static readonly ObdPid<float> FuelLevel =
+        new("01", "2F", "Fuel Level", "%", PidFormatHint.Percent, bytes => Float(bytes, scale: 100f / 255f));
 }

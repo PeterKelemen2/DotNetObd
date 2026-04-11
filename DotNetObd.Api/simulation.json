@@ -39,6 +39,12 @@
       "phases": null
     },
     {
+      "pidCode": "0F",
+      "min": -10,
+      "max": 100,
+      "phases": null
+    },
+    {
       "pidCode": "10",
       "min": 0,
       "max": 100,
@@ -46,6 +52,12 @@
     },
     {
       "pidCode": "11",
+      "min": 0,
+      "max": 100,
+      "phases": null
+    },
+    {
+      "pidCode": "2F",
       "min": 0,
       "max": 100,
       "phases": null

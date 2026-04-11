@@ -12,18 +12,18 @@ const props = defineProps({
   width:            { type: Number, default: 300 },
   height:           { type: Number, default: 80 },
   label:            { type: String,  default: 'Throttle' },
-  tickStep:         { type: Number, default: 10 },
+  tickStep:         { type: Number, default: 50 },
   minorTickCount:   { type: Number, default: 2 },
-  showValue:        { type: Boolean, default: false },
-  showTicks:        { type: Boolean, default: false },
-  showLabels:       { type: Boolean, default: false },
+  showValue:        { type: Boolean, default: true },
+  showTicks:        { type: Boolean, default: true },
+  showLabels:       { type: Boolean, default: true },
 })
 </script>
 
 <template>
   <BaseBarGauge
       v-bind="props"
-      unit=""
+      unit="Throttle %"
       label="Throttle Bar Gauge"
   />
 </template>

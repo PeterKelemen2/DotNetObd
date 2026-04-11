@@ -21,7 +21,7 @@ const props = defineProps({
 <template>
   <BaseGauge
       v-bind="props"
-      unit="°C"
+      unit="Coolant Temp °C"
       label="Coolant temp"
   />
 </template>

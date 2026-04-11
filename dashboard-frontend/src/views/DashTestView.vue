@@ -7,9 +7,13 @@ import SpeedGauge from '@/components/dashboard/SpeedGauge.vue'
 import ThrottleGauge from '@/components/dashboard/ThrottleGauge.vue'
 import CoolantGauge from '@/components/dashboard/CoolantGauge.vue'
 import StarfieldBackground from '@/components/dashboard/StarfieldBackgroundGL.vue'
+import ThrottleBarGauge from '@/components/dashboard/ThrottleBarGauge.vue'
+import IntakeTempGauge from '@/components/dashboard/IntakeTempGauge.vue'
+import MAFGauge from '@/components/dashboard/MAFGauge.vue'
+import FuelLevelBarGauge from '@/components/dashboard/FuelLevelBarGauge.vue'
 
 const gaugeSize = 500
-const gaugeSizeSmall = 300
+const gaugeSizeSmall = 235
 const pollIntervalMs = 100
 
 const {
@@ -20,9 +24,11 @@ const {
   rpm,
   speed,
   coolant,
+  intakeTemp,
   throttle,
   maf,
   engLoad,
+  fuelLevel,
   startAutoPolling,
   stopAutoPolling,
 } = useObdSnapshot()
@@ -33,29 +39,38 @@ const { ensureLoaded: loadPidRegistry, getPidMeta, getPidUnit } = usePidRegistry
 const targetRpm = computed(() => rpm.value ?? 0)
 const targetSpeed = computed(() => speed.value ?? 0)
 const targetCoolant = computed(() => coolant.value ?? 0)
+const targetIntakeTemp = computed(() => intakeTemp.value ?? 0)
 const targetThrottle = computed(() => throttle.value ?? 0)
 const targetMaf = computed(() => maf.value ?? 0)
 const targetEngLoad = computed(() => engLoad.value ?? 0)
+const targetFuelLevel = computed(() => fuelLevel.value ?? 0)
 
 // Smoothed values actually fed into gauges/labels.
 const liveRpm = ref(0)
 const liveSpeed = ref(0)
 const liveCoolant = ref(0)
+const liveIntakeTemp = ref(0)
 const liveThrottle = ref(0)
 const liveMaf = ref(0)
 const liveEngLoad = ref(0)
+const liveFuelLevel = ref(0)
 
 const rpmUnit = computed(() => getPidUnit('0C'))
 const speedUnit = computed(() => getPidUnit('0D'))
 const coolantUnit = computed(() => getPidUnit('05'))
+const intakeTempUnit = computed(() => getPidUnit('0F'))
 const throttleUnit = computed(() => getPidUnit('11'))
 const mafUnit = computed(() => getPidUnit('10'))
 const engLoadUnit = computed(() => getPidUnit('04'))
+const fuelLevelUnit = computed(() => getPidUnit('2F'))
 
 const rpmFormatHint = computed(() => getPidMeta('0C')?.formatHint ?? 'Integer')
 const speedFormatHint = computed(() => getPidMeta('0D')?.formatHint ?? 'Integer')
 const coolantFormatHint = computed(() => getPidMeta('05')?.formatHint ?? 'Integer')
+const intakeTempFormatHint = computed(() => getPidMeta('0F')?.formatHint ?? 'Integer')
 const throttleFormatHint = computed(() => getPidMeta('11')?.formatHint ?? 'Percent')
+const mafFormatHint = computed(() => getPidMeta('10')?.formatHint ?? 'TwoDecimals')
+const fuelLevelFormatHint = computed(() => getPidMeta('2F')?.formatHint ?? 'Percent')
 
 let animationHandle = null
 let lastFrameTs = 0
@@ -72,9 +87,11 @@ function animationTick(ts) {
   liveRpm.value = smoothTowards(liveRpm.value, targetRpm.value, dt)
   liveSpeed.value = smoothTowards(liveSpeed.value, targetSpeed.value, dt)
   liveCoolant.value = smoothTowards(liveCoolant.value, targetCoolant.value, dt)
+  liveIntakeTemp.value = smoothTowards(liveIntakeTemp.value, targetIntakeTemp.value, dt)
   liveThrottle.value = smoothTowards(liveThrottle.value, targetThrottle.value, dt)
   liveMaf.value = smoothTowards(liveMaf.value, targetMaf.value, dt)
   liveEngLoad.value = smoothTowards(liveEngLoad.value, targetEngLoad.value, dt)
+  liveFuelLevel.value = smoothTowards(liveFuelLevel.value, targetFuelLevel.value, dt)
 
   animationHandle = window.requestAnimationFrame(animationTick)
 }
@@ -142,30 +159,55 @@ const warpSpeed = computed(() => {
 
     <div class="flex items-center justify-center h-full">
       <div class="gauge-cluster">
-        <CoolantGauge
-          :value="liveCoolant"
-          :size="gaugeSizeSmall"
-          :show-border="true"
-          :format-hint="coolantFormatHint"
-        />
-        <RpmGauge
-          :value="liveRpm"
-          :size="gaugeSize"
-          :show-border="true"
-          :format-hint="rpmFormatHint"
-        />
-        <SpeedGauge
-          :value="liveSpeed"
-          :size="gaugeSize"
-          :show-border="true"
-          :format-hint="speedFormatHint"
-        />
-        <ThrottleGauge
-          :value="liveThrottle"
-          :size="gaugeSizeSmall"
-          :show-border="true"
-          :format-hint="throttleFormatHint"
-        />
+        <div class="flex flex-col gap-4">
+          <IntakeTempGauge
+            :value="liveIntakeTemp"
+            :size="gaugeSizeSmall"
+            :show-border="true"
+            :format-hint="intakeTempFormatHint"
+          />
+          <CoolantGauge
+            :value="liveCoolant"
+            :size="gaugeSizeSmall"
+            :show-border="true"
+            :format-hint="coolantFormatHint"
+          />
+        </div>
+
+        <div class="flex flex-col items-center gap-4">
+          <ThrottleBarGauge :value="liveThrottle" :format-hint="throttleFormatHint" />
+          <RpmGauge
+            :value="liveRpm"
+            :size="gaugeSize"
+            :show-border="true"
+            :format-hint="rpmFormatHint"
+          />
+        </div>
+
+        <div class="flex flex-col items-center gap-4">
+          <FuelLevelBarGauge :value="liveFuelLevel" :format-hint="fuelLevelFormatHint" />
+          <SpeedGauge
+            :value="liveSpeed"
+            :size="gaugeSize"
+            :show-border="true"
+            :format-hint="speedFormatHint"
+          />
+        </div>
+
+        <div class="flex flex-col gap-4">
+          <MAFGauge
+            :value="liveMaf"
+            :size="gaugeSizeSmall"
+            :show-border="true"
+            :format-hint="mafFormatHint"
+          />
+          <ThrottleGauge
+            :value="liveThrottle"
+            :size="gaugeSizeSmall"
+            :show-border="true"
+            :format-hint="throttleFormatHint"
+          />
+        </div>
       </div>
     </div>
 
@@ -176,11 +218,13 @@ const warpSpeed = computed(() => {
       </div>
       <label class="speed-label">Warp: {{ warpSpeed.toFixed(1) }}</label>
       <label class="speed-label">Coolant: {{ liveCoolant.toFixed(1) }} {{ coolantUnit }}</label>
+      <label class="speed-label">Intake Temp: {{ liveIntakeTemp.toFixed(1) }} {{ intakeTempUnit }}</label>
       <label class="speed-label">RPM: {{ liveRpm.toFixed(0) }} {{ rpmUnit }}</label>
       <label class="speed-label">Speed: {{ liveSpeed.toFixed(1) }} {{ speedUnit }}</label>
       <label class="speed-label">Throttle: {{ liveThrottle.toFixed(1) }} {{ throttleUnit }}</label>
       <label class="speed-label">MAF: {{ liveMaf.toFixed(1) }} {{ mafUnit }}</label>
       <label class="speed-label">Engine Load: {{ liveEngLoad.toFixed(1) }} {{ engLoadUnit }}</label>
+      <label class="speed-label">Fuel Level: {{ liveFuelLevel.toFixed(1) }} {{ fuelLevelUnit }}</label>
       <label class="speed-label">PIDs in snapshot: {{ rows.length }}</label>
     </div>
   </div>
