@@ -80,12 +80,14 @@ export function useGaugeTicks(props, valueToAngle) {
         const angle          = valueToAngle(v)
         const rad            = (angle * Math.PI) / 180
         const highlightColor = highlightMap.get(snap(v)) ?? null
+        const outerR = highlightColor !== null ? TICK_OUTER : MINOR_TICK_OUTER
+        const innerR = highlightColor !== null ? TICK_INNER : MINOR_TICK_INNER
         result.push({
           angle,
-          outerX: CX + MINOR_TICK_OUTER * Math.cos(rad),
-          outerY: CY + MINOR_TICK_OUTER * Math.sin(rad),
-          innerX: CX + MINOR_TICK_INNER * Math.cos(rad),
-          innerY: CY + MINOR_TICK_INNER * Math.sin(rad),
+          outerX: CX + outerR * Math.cos(rad),
+          outerY: CY + outerR * Math.sin(rad),
+          innerX: CX + innerR * Math.cos(rad),
+          innerY: CY + innerR * Math.sin(rad),
           isHighlighted: highlightColor !== null,
           highlightColor,
         })

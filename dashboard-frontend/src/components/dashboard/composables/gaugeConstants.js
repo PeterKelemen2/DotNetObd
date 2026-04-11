@@ -15,10 +15,10 @@ export const R                = 108   // arc radius
 export const TRACK_WIDTH      = 10    // stroke width of arc track
 export const LABEL_FONT_SIZE  = 11
 export const HUB_RADIUS       = 10
-export const TICK_OUTER       = R + 6    // tick starts just outside arc
-export const TICK_INNER       = R - 4    // tick ends just inside arc
-export const MINOR_TICK_OUTER = R + 3
-export const MINOR_TICK_INNER = R - 2
+export const TICK_OUTER       = R + 7    // tick outside arc
+export const TICK_INNER       = R - 4    // tick inside arc
+export const MINOR_TICK_OUTER = R + 4 
+export const MINOR_TICK_INNER = R - 4
 export const LABEL_DIST       = R + 22   // label distance from center
 export const faceRadius       = R + TRACK_WIDTH / 2 + 30
 

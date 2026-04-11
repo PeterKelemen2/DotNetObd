@@ -13,7 +13,7 @@ const props = defineProps({
   tickStep:         { type: Number, default: 20 }, // Major tick every 20 km/h 
   minorTickCount:   { type: Number, default: 4 }, // val-1 minor ticks between each major one
   /** Values to highlight — plain numbers use needleColor; objects allow a custom color */
-  highlightTicks:   { type: Array, default: () => [50,90] },
+  highlightTicks:   { type: Array, default: () => [50, 90] },
 })
 </script>
 

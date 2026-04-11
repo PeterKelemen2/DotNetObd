@@ -154,7 +154,7 @@ const { needlePoints, needleBasePoints, needleShadowColor }        = useGaugeNee
         <template v-for="tick in minorTicks" :key="`minor-${tick.angle}`">
           <line :x1="tick.outerX" :y1="tick.outerY" :x2="tick.innerX" :y2="tick.innerY"
                 :stroke="tick.isHighlighted ? tick.highlightColor : '#ededed'"
-                :stroke-width="tick.isHighlighted ? 1.5 : 1"
+                :stroke-width="tick.isHighlighted ? 3 : 1"
                 stroke-linecap="round" />
         </template>
       </g>
