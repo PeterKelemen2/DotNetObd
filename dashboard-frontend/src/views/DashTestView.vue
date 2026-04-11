@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from "vue";
+import { ref, computed } from "vue";
 import RpmGauge        from "@/components/dashboard/RpmGauge.vue";
 import SpeedGauge      from "@/components/dashboard/SpeedGauge.vue";
 import ThrottleGauge   from "@/components/dashboard/ThrottleGauge.vue";
@@ -14,8 +14,41 @@ const interactiveSpeed    = ref(30)
 const interactiveCoolant  = ref(30)
 const interactiveThrottle = ref(30)
 
-/** Controls how fast the starfield moves — bound to the speed slider below. */
-const warpSpeed = ref(50)
+/**
+ * Fan-curve control points: [speed km/h, warp 0–100]
+ * Near-zero output at city speeds, steep ramp on the motorway — same idea
+ * as a fan controller that only spins up meaningfully under load.
+ */
+const WARP_CURVE = [
+  [ 10,   1],   // stopped — field is frozen
+  [ 40,   2],   // city traffic — barely perceptible drift
+  [ 90,  12],   // open road
+  [130,  38],   // motorway cruise
+  [180,  72],   // fast motorway
+  [220, 100],   // top speed — full warp
+]
+
+/**
+ * Maps interactiveSpeed through the fan curve using piecewise smoothstep
+ * interpolation — no sharp kinks, smooth ease-in/out between segments.
+ */
+const warpSpeed = computed(() => {
+  const s = interactiveSpeed.value
+  if (s <= WARP_CURVE[0][0]) return WARP_CURVE[0][1]
+  const last = WARP_CURVE[WARP_CURVE.length - 1]
+  if (s >= last[0]) return last[1]
+
+  for (let i = 1; i < WARP_CURVE.length; i++) {
+    const [x1, y1] = WARP_CURVE[i - 1]
+    const [x2, y2] = WARP_CURVE[i]
+    if (s <= x2) {
+      const t = (s - x1) / (x2 - x1)
+      const smooth = t * t * (3 - 2 * t)   // smoothstep: ease in + out
+      return y1 + smooth * (y2 - y1)
+    }
+  }
+  return last[1]
+})
 </script>
 
 <template>
@@ -35,57 +68,26 @@ const warpSpeed = ref(50)
       </div>
     </div>
 
-    <!-- ── Warp-speed control (dev helper) ── -->
+    <!-- ── Controls (dev helper) ── -->
     <div class="speed-control">
-      <label class="speed-label">Warp speed: {{ warpSpeed }}</label>
-      <input
-          type="range"
-          min="0"
-          max="100"
-          step="1"
-          v-model.number="warpSpeed"
-          class="speed-slider"
-      />
-      
+      <!-- Read-only: shows the mapped warp value so you can see the curve in action -->
+      <label class="speed-label">Warp: {{ warpSpeed.toFixed(1) }}</label>
+
       <label class="speed-label">Coolant temp: {{ interactiveCoolant }}</label>
-      <input
-          type="range"
-          min="0"
-          max="180"
-          step="1"
-          v-model.number="interactiveCoolant"
-          class="speed-slider"
-      />
+      <input type="range" min="0" max="180" step="1"
+             v-model.number="interactiveCoolant" class="speed-slider" />
 
       <label class="speed-label">RPM: {{ interactiveRpm }}</label>
-      <input
-          type="range"
-          min="0"
-          max="7000"
-          step="5"
-          v-model.number="interactiveRpm"
-          class="speed-slider"
-      />
+      <input type="range" min="0" max="7000" step="5"
+             v-model.number="interactiveRpm" class="speed-slider" />
 
-      <label class="speed-label">Speed: {{ interactiveSpeed }}</label>
-      <input
-          type="range"
-          min="0"
-          max="220"
-          step="5"
-          v-model.number="interactiveSpeed"
-          class="speed-slider"
-      />
+      <label class="speed-label">Speed: {{ interactiveSpeed }} km/h</label>
+      <input type="range" min="0" max="220" step="5"
+             v-model.number="interactiveSpeed" class="speed-slider" />
 
-      <label class="speed-label">Speed: {{ interactiveThrottle }}</label>
-      <input
-          type="range"
-          min="0"
-          max="100"
-          step="5"
-          v-model.number="interactiveThrottle"
-          class="speed-slider"
-      />
+      <label class="speed-label">Throttle: {{ interactiveThrottle }}%</label>
+      <input type="range" min="0" max="100" step="5"
+             v-model.number="interactiveThrottle" class="speed-slider" />
     </div>
 
   </div>
