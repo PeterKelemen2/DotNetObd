@@ -16,6 +16,12 @@ export function getSnapshot() {
     return getDashboardSnapshot()
 }
 
+// GET /health
+// Returns 200 when backend is reachable.
+export function getHealth() {
+    return client.get('/health').then(r => r.status)
+}
+
 // GET /obd/status
 // Returns: { connectionStatus, lastConnectedAt }
 export function getStatus() {
