@@ -1,10 +1,11 @@
 import { computed } from 'vue'
 import { ARC_START_DEG, ARC_END_DEG, ARC_SWEEP_DEG, buildArcPath } from './gaugeConstants.js'
+import { formatByHint } from '@/utils/formatByHint'
 
 /**
  * Handles all angle-mapping and arc-path computation for the gauge.
  *
- * @param {object} props - Component props (value, min, max, multiplier, redlineThreshold)
+ * @param {object} props - Component props (value, min, max, multiplier, redlineThreshold, formatHint)
  * @returns {{
  *   valueToAngle: (val: number) => number,
  *   displayValue: import('vue').ComputedRef<number>,
@@ -33,8 +34,9 @@ export function useGaugeMath(props) {
   /** Display value: raw input divided by multiplier (e.g. 3500 → 3.5) */
   const displayValue = computed(() => props.value / props.multiplier)
 
-  /** Formatted raw value for the digital readout */
-  const formattedValue = computed(() => props.value.toLocaleString())
+  /** Format digital readout using shared backend-hint formatter. */
+  const formattedValue = computed(() =>
+    formatByHint(props.value, props.formatHint, { includePercentSymbol: false }))
 
   /** Whether the needle is currently in the redline zone */
   const isInRedline = computed(() => displayValue.value >= props.redlineThreshold)
@@ -77,4 +79,3 @@ export function useGaugeMath(props) {
     redlineArcPath,
   }
 }
-

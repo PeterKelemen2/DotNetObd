@@ -1,24 +1,8 @@
 import { computed, ref } from 'vue'
 import { getPidRegistry } from '@/services/apiService'
+import { formatByHint } from '@/utils/formatByHint'
 
 let registryPromise = null
-
-function formatPidValue(value, formatHint) {
-  if (value == null) return 'N/A'
-
-  switch (formatHint) {
-    case 'Integer':
-      return Math.round(value).toString()
-    case 'OneDecimal':
-      return value.toFixed(1)
-    case 'TwoDecimals':
-      return value.toFixed(2)
-    case 'Percent':
-      return `${value.toFixed(1)}%`
-    default:
-      return value.toFixed(2)
-  }
-}
 
 async function loadRegistryMap() {
   if (registryPromise == null) {
@@ -54,9 +38,9 @@ export function usePidRegistry() {
     return getPidMeta(pidCode)?.unit ?? ''
   }
 
-  function formatValueForPid(pidCode, value) {
+  function formatValueForPid(pidCode, value, options) {
     const formatHint = getPidMeta(pidCode)?.formatHint ?? 'Default'
-    return formatPidValue(value, formatHint)
+    return formatByHint(value, formatHint, options)
   }
 
   const all = computed(() => Object.values(byCode.value))
@@ -70,4 +54,3 @@ export function usePidRegistry() {
     formatValueForPid,
   }
 }
-

@@ -7,6 +7,7 @@ const props = defineProps({
   min:              { type: Number, default: 0 },
   max:              { type: Number, default: 7 },
   multiplier:       { type: Number, default: 1000 },
+  formatHint:       { type: String, default: 'Integer' },
   needleColor:      { type: String,  default: '#ff3b3b' },
   showBorder:       { type: Boolean, default: false },
   redlineThreshold: { type: Number, default: 6 },
@@ -23,4 +24,3 @@ const props = defineProps({
       label="RPM Gauge"
   />
 </template>
-

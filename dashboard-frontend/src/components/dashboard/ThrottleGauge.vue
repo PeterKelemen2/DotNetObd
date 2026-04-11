@@ -6,6 +6,7 @@ const props = defineProps({
   min:              { type: Number, default: 0 },
   max:              { type: Number, default: 100 },
   multiplier:       { type: Number, default: 1 },
+  formatHint:       { type: String, default: 'Percent' },
   needleColor:      { type: String,  default: '#ff3b3b' },
   showBorder:       { type: Boolean, default: false },
   redlineThreshold: { type: Number, default: 80 },
@@ -24,4 +25,3 @@ const props = defineProps({
       label="Throttle"
   />
 </template>
-

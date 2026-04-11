@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useObdSnapshot } from '@/composables/useObdSnapshot'
 import { usePidRegistry } from '@/composables/usePidRegistry'
 import RpmGauge from '@/components/dashboard/RpmGauge.vue'
@@ -27,14 +27,23 @@ const {
   stopAutoPolling,
 } = useObdSnapshot()
 
-const { ensureLoaded: loadPidRegistry, getPidUnit } = usePidRegistry()
+const { ensureLoaded: loadPidRegistry, getPidMeta, getPidUnit } = usePidRegistry()
 
-const liveRpm = computed(() => rpm.value ?? 0)
-const liveSpeed = computed(() => speed.value ?? 0)
-const liveCoolant = computed(() => coolant.value ?? 0)
-const liveThrottle = computed(() => throttle.value ?? 0)
-const liveMaf = computed(() => maf.value ?? 0)
-const liveEngLoad = computed(() => engLoad.value ?? 0)
+// Raw values from the backend snapshot.
+const targetRpm = computed(() => rpm.value ?? 0)
+const targetSpeed = computed(() => speed.value ?? 0)
+const targetCoolant = computed(() => coolant.value ?? 0)
+const targetThrottle = computed(() => throttle.value ?? 0)
+const targetMaf = computed(() => maf.value ?? 0)
+const targetEngLoad = computed(() => engLoad.value ?? 0)
+
+// Smoothed values actually fed into gauges/labels.
+const liveRpm = ref(0)
+const liveSpeed = ref(0)
+const liveCoolant = ref(0)
+const liveThrottle = ref(0)
+const liveMaf = ref(0)
+const liveEngLoad = ref(0)
 
 const rpmUnit = computed(() => getPidUnit('0C'))
 const speedUnit = computed(() => getPidUnit('0D'))
@@ -43,16 +52,51 @@ const throttleUnit = computed(() => getPidUnit('11'))
 const mafUnit = computed(() => getPidUnit('10'))
 const engLoadUnit = computed(() => getPidUnit('04'))
 
+const rpmFormatHint = computed(() => getPidMeta('0C')?.formatHint ?? 'Integer')
+const speedFormatHint = computed(() => getPidMeta('0D')?.formatHint ?? 'Integer')
+const coolantFormatHint = computed(() => getPidMeta('05')?.formatHint ?? 'Integer')
+const throttleFormatHint = computed(() => getPidMeta('11')?.formatHint ?? 'Percent')
+
+let animationHandle = null
+let lastFrameTs = 0
+
+function smoothTowards(current, target, dtMs, tauMs = 180) {
+  const alpha = 1 - Math.exp(-dtMs / tauMs)
+  return current + (target - current) * alpha
+}
+
+function animationTick(ts) {
+  const dt = lastFrameTs > 0 ? Math.min(50, ts - lastFrameTs) : 16
+  lastFrameTs = ts
+
+  liveRpm.value = smoothTowards(liveRpm.value, targetRpm.value, dt)
+  liveSpeed.value = smoothTowards(liveSpeed.value, targetSpeed.value, dt)
+  liveCoolant.value = smoothTowards(liveCoolant.value, targetCoolant.value, dt)
+  liveThrottle.value = smoothTowards(liveThrottle.value, targetThrottle.value, dt)
+  liveMaf.value = smoothTowards(liveMaf.value, targetMaf.value, dt)
+  liveEngLoad.value = smoothTowards(liveEngLoad.value, targetEngLoad.value, dt)
+
+  animationHandle = window.requestAnimationFrame(animationTick)
+}
+
 onMounted(async () => {
   await loadPidRegistry()
   startAutoPolling({
     snapshotIntervalMs: pollIntervalMs,
     healthIntervalMs: 1000,
   })
+
+  // Start smoothing loop after polling starts.
+  animationHandle = window.requestAnimationFrame(animationTick)
 })
 
 onBeforeUnmount(() => {
   stopAutoPolling()
+
+  if (animationHandle != null) {
+    window.cancelAnimationFrame(animationHandle)
+    animationHandle = null
+  }
 })
 
 /**
@@ -98,10 +142,30 @@ const warpSpeed = computed(() => {
 
     <div class="flex items-center justify-center h-full">
       <div class="gauge-cluster">
-        <CoolantGauge :value="liveCoolant" :size="gaugeSizeSmall" :show-border="true" />
-        <RpmGauge :value="liveRpm" :size="gaugeSize" :show-border="true" />
-        <SpeedGauge :value="liveSpeed" :size="gaugeSize" :show-border="true" />
-        <ThrottleGauge :value="liveThrottle" :size="gaugeSizeSmall" :show-border="true" />
+        <CoolantGauge
+          :value="liveCoolant"
+          :size="gaugeSizeSmall"
+          :show-border="true"
+          :format-hint="coolantFormatHint"
+        />
+        <RpmGauge
+          :value="liveRpm"
+          :size="gaugeSize"
+          :show-border="true"
+          :format-hint="rpmFormatHint"
+        />
+        <SpeedGauge
+          :value="liveSpeed"
+          :size="gaugeSize"
+          :show-border="true"
+          :format-hint="speedFormatHint"
+        />
+        <ThrottleGauge
+          :value="liveThrottle"
+          :size="gaugeSizeSmall"
+          :show-border="true"
+          :format-hint="throttleFormatHint"
+        />
       </div>
     </div>
 
