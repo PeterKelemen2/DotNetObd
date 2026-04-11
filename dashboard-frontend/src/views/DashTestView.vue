@@ -21,7 +21,7 @@ const interactiveThrottle = ref(30)
  */
 const WARP_CURVE = [
   [ 10,   1],   // stopped — field is frozen
-  [ 40,   2],   // city traffic — barely perceptible drift
+  [ 40,   5],   // city traffic — barely perceptible drift
   [ 90,  12],   // open road
   [130,  38],   // motorway cruise
   [180,  72],   // fast motorway
