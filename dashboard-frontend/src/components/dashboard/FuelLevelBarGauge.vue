@@ -8,7 +8,9 @@ const props = defineProps({
   multiplier:       { type: Number, default: 1 },
   needleColor:      { type: String,  default: '#ff3b3b' },
   showBorder:       { type: Boolean, default: false },
-  redlineThreshold: { type: Number, default: 80 },
+  // Fuel warning below 20%.
+  redlineThreshold: { type: Number, default: 20 },
+  redlineDirection: { type: String, default: 'low' },
   width:            { type: Number, default: 300 },
   height:           { type: Number, default: 80 },
   label:            { type: String,  default: 'Fuel Level' },

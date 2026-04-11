@@ -18,6 +18,8 @@ const props = defineProps({
   needleColor:      { type: String,  default: '#ff3b3b' },
   showBorder:       { type: Boolean, default: false },
   redlineThreshold: { type: Number, default: 8 },
+  /** Redline side: 'high' (>= threshold) or 'low' (<= threshold). */
+  redlineDirection: { type: String, default: 'high' },
   /** Rendered width in CSS pixels */
   width:            { type: Number, default: 400 },
   /** Rendered height in CSS pixels */
@@ -128,22 +130,43 @@ function valueToX(val) {
 const displayValue = computed(() => props.value / props.multiplier)
 const formattedValue = computed(() =>
   formatByHint(props.value, props.formatHint, { includePercentSymbol: false }))
-const isInRedline = computed(() => displayValue.value >= props.redlineThreshold)
+
+function isValueInRedline(value) {
+  return props.redlineDirection === 'low'
+    ? value <= props.redlineThreshold
+    : value >= props.redlineThreshold
+}
+
+const isInRedline = computed(() => isValueInRedline(displayValue.value))
 const currentX = computed(() => valueToX(displayValue.value))
 const redlineX = computed(() => valueToX(props.redlineThreshold))
 
 // ─── Bar fill geometry ────────────────────────────────────────────────────────
 
-/** Normal-coloured fill: BAR_X → min(currentX, redlineX) */
+/** Normal-coloured fill section of the active bar. */
 const normalFillW = computed(() => {
+  if (props.redlineDirection === 'low') {
+    // Low-side warning: when in redline, the filled section is fully red.
+    return isInRedline.value ? 0 : Math.max(0, currentX.value - BAR_X.value)
+  }
+
+  // High-side warning (default): normal until threshold, then red overlay.
   const endX = Math.min(currentX.value, redlineX.value)
   return Math.max(0, endX - BAR_X.value)
 })
 
-/** Redline-coloured fill: redlineX → currentX (only when in redline) */
-const redlineFillW = computed(() =>
-  isInRedline.value ? Math.max(0, currentX.value - redlineX.value) : 0
-)
+/** Redline-coloured fill section of the active bar. */
+const redlineFillX = computed(() =>
+  props.redlineDirection === 'low' ? BAR_X.value : redlineX.value)
+
+const redlineFillW = computed(() => {
+  if (!isInRedline.value) return 0
+
+  if (props.redlineDirection === 'low')
+    return Math.max(0, currentX.value - BAR_X.value)
+
+  return Math.max(0, currentX.value - redlineX.value)
+})
 
 // ─── Tick geometry ────────────────────────────────────────────────────────────
 
@@ -171,7 +194,7 @@ const ticks = computed(() => {
     result.push({
       x,
       label:          String(v),
-      isRedline:      v >= props.redlineThreshold,
+      isRedline:      isValueInRedline(v),
       isHighlighted:  hc !== null,
       highlightColor: hc,
     })
@@ -238,11 +261,14 @@ const overlayOpacity = computed(() => {
           <stop offset="100%" stop-color="#64748b" />
         </linearGradient>
 
-        <!-- Redline fill gradient — starts at the redline threshold -->
+        <!-- Redline fill gradient — direction follows redline side -->
         <linearGradient
             :id="`bar-red-${uid}`"
             gradientUnits="userSpaceOnUse"
-            :x1="redlineX" y1="0" :x2="GRAD_X2" y2="0"
+            :x1="redlineDirection === 'low' ? BAR_X : redlineX"
+            y1="0"
+            :x2="redlineDirection === 'low' ? redlineX : GRAD_X2"
+            y2="0"
         >
           <stop offset="0%"   stop-color="#ef4444" />
           <stop offset="100%" stop-color="#ff2020" />
@@ -318,7 +344,6 @@ const overlayOpacity = computed(() => {
 
       <!-- ── Fill layers — all clipped to the rounded bar shape ── -->
       <g :clip-path="`url(#bar-clip-${uid})`">
-        <!-- Normal fill -->
         <rect
             v-if="normalFillW > 0"
             :x="BAR_X" :y="BAR_Y" :width="normalFillW" :height="BAR_H"
@@ -326,10 +351,9 @@ const overlayOpacity = computed(() => {
             class="bar-gauge-fill-normal"
         />
 
-        <!-- Redline fill -->
         <rect
             v-if="redlineFillW > 0"
-            :x="redlineX" :y="BAR_Y" :width="redlineFillW" :height="BAR_H"
+            :x="redlineFillX" :y="BAR_Y" :width="redlineFillW" :height="BAR_H"
             :fill="`url(#bar-red-${uid})`"
             :filter="`url(#bar-red-glow-${uid})`"
             class="bar-gauge-fill-redline"
