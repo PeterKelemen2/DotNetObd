@@ -46,26 +46,24 @@ export function useGaugeMath(props) {
   const fullArcPath = computed(() => buildArcPath(ARC_START_DEG, ARC_END_DEG))
 
   /**
-   * Normal zone arc: ARC_START → min(needle, redlineThreshold)
-   * Returns null when needle is at zero.
+   * Active fill arc: ARC_START → needle.
+   * Always tracks the needle exactly — the redline overlay is drawn on top of this.
+   * Returns null when the needle is at the minimum position.
    */
   const normalArcPath = computed(() => {
-    const redlineAngle = valueToAngle(props.redlineThreshold)
-    const normalEnd    = Math.min(needleAngleDeg.value, redlineAngle)
-    if (normalEnd <= ARC_START_DEG) return null
-    return buildArcPath(ARC_START_DEG, normalEnd)
+    if (needleAngleDeg.value <= ARC_START_DEG) return null
+    return buildArcPath(ARC_START_DEG, needleAngleDeg.value)
   })
 
   /**
-   * Redline zone arc: redlineThreshold → needle position.
-   * Starts 0.3° before threshold so the round cap of the normal arc
-   * doesn't leave a visible gap at the join.
-   * Returns null when needle is below redline.
+   * Redline overlay arc: redlineThreshold → needle.
+   * Drawn on top of normalArcPath to recolor the redline portion in red.
+   * Returns null when needle is below the redline threshold.
    */
   const redlineArcPath = computed(() => {
     const redlineAngle = valueToAngle(props.redlineThreshold)
     if (needleAngleDeg.value <= redlineAngle) return null
-    return buildArcPath(redlineAngle - 0.3, needleAngleDeg.value)
+    return buildArcPath(redlineAngle, needleAngleDeg.value)
   })
 
   return {

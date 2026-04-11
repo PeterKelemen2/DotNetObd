@@ -55,7 +55,7 @@ const {
   redlineArcPath,
 } = useGaugeMath(props)
 
-const { ticks, minorTicks }                                        = useGaugeTicks(props, valueToAngle)
+const { ticks, minorTicks } = useGaugeTicks(props, valueToAngle)
 const { needlePath, needleShadowColor } = useGaugeNeedle(props)
 </script>
 
@@ -92,15 +92,6 @@ const { needlePath, needleShadowColor } = useGaugeNeedle(props)
           <stop offset="100%" stop-color="#ff2020" />
         </linearGradient>
 
-        <!-- Redline glow filter -->
-        <filter :id="`redline-glow-${uid}`" x="-20%" y="-20%" width="140%" height="140%">
-          <feGaussianBlur stdDeviation="3" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-
         <!-- Face radial gradient for depth -->
         <radialGradient :id="`face-gradient-${uid}`" cx="50%" cy="50%" r="50%">
           <stop offset="0%"   stop-color="#1e293b" />
@@ -122,16 +113,19 @@ const { needlePath, needleShadowColor } = useGaugeNeedle(props)
       <path :d="fullArcPath" fill="none" stroke="#1e3a5f"
             :stroke-width="TRACK_WIDTH" stroke-linecap="round" class="gauge-track" />
 
-      <!-- ── Normal zone arc ── -->
+      <!-- ── Active fill arc (tracks the needle) ── -->
       <path v-if="normalArcPath" :d="normalArcPath" fill="none"
             :stroke="`url(#arc-gradient-normal-${uid})`"
-            :stroke-width="TRACK_WIDTH" stroke-linecap="round" class="gauge-arc-normal" />
+            :stroke-width="TRACK_WIDTH" stroke-linecap="butt" class="gauge-arc-normal" />
 
-      <!-- ── Redline zone arc ── -->
+      <!-- ── Redline overlay arc (drawn on top, recolors the redline zone) ── -->
       <path v-if="redlineArcPath" :d="redlineArcPath" fill="none"
             :stroke="`url(#arc-gradient-red-${uid})`"
-            :stroke-width="TRACK_WIDTH" stroke-linecap="round"
-            :filter="`url(#redline-glow-${uid})`" class="gauge-arc-redline" />
+            :stroke-width="TRACK_WIDTH" stroke-linecap="butt"
+            class="gauge-arc-redline"
+            />
+            
+      
 
       <!-- ── Tick marks + labels ── -->
       <g class="gauge-ticks">
@@ -231,6 +225,10 @@ const { needlePath, needleShadowColor } = useGaugeNeedle(props)
 
 .gauge-tick-label {
   user-select: none;
+}
+
+.gauge-arc-redline {
+  filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.7));
 }
 </style>
 
