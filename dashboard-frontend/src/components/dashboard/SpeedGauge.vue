@@ -10,10 +10,10 @@ const props = defineProps({
   showBorder:       { type: Boolean, default: false },
   redlineThreshold: { type: Number, default: 180 },
   size:             { type: Number, default: 320 },
-  /** Major tick every 20 km/h → 0, 20, 40 … 220 (12 ticks) */
-  tickStep:         { type: Number, default: 20 },
-  /** 5 subdivisions → 4 minor ticks per interval (every 5 km/h) */
-  minorTickCount:   { type: Number, default: 5 },
+  tickStep:         { type: Number, default: 20 }, // Major tick every 20 km/h 
+  minorTickCount:   { type: Number, default: 4 }, // val-1 minor ticks between each major one
+  /** Values to highlight — plain numbers use needleColor; objects allow a custom color */
+  highlightTicks:   { type: Array, default: () => [50,90] },
 })
 </script>
 

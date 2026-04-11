@@ -29,6 +29,13 @@ const props = defineProps({
    * Visible minor ticks = minorTickCount - 1  (e.g. 5 → 4 minor ticks).
    */
   minorTickCount:   { type: Number, default: 5 },
+  /**
+   * Values to highlight with a custom color.
+   * Each entry is either a plain number (uses needleColor) or { value, color? }.
+   * Works on both major and minor ticks.
+   * Example: [50]  or  [{ value: 50, color: '#facc15' }]
+   */
+  highlightTicks:   { type: Array, default: () => [] },
 })
 
 // ─── Unique instance ID ───────────────────────────────────────────────────────
@@ -130,11 +137,12 @@ const { needlePoints, needleBasePoints, needleShadowColor }        = useGaugeNee
       <g class="gauge-ticks">
         <template v-for="tick in ticks" :key="tick.label">
           <line :x1="tick.outerX" :y1="tick.outerY" :x2="tick.innerX" :y2="tick.innerY"
-                :stroke="tick.isRedline ? '#ef4444' : '#94a3b8'"
-                :stroke-width="tick.isRedline ? 2 : 1.5" stroke-linecap="round" />
+                :stroke="tick.isHighlighted ? tick.highlightColor : tick.isRedline ? '#ef4444' : '#94a3b8'"
+                :stroke-width="tick.isHighlighted ? 2.5 : tick.isRedline ? 2 : 1.5"
+                stroke-linecap="round" />
           <text :x="tick.labelX" :y="tick.labelY"
                 text-anchor="middle" dominant-baseline="central"
-                :fill="tick.isRedline ? '#ef4444' : '#94a3b8'"
+                :fill="tick.isHighlighted ? tick.highlightColor : tick.isRedline ? '#ef4444' : '#94a3b8'"
                 :font-size="LABEL_FONT_SIZE"
                 font-family="'DIN Alternate', 'Barlow', 'Rajdhani', monospace"
                 font-weight="600" class="gauge-tick-label">{{ tick.label }}</text>
@@ -145,7 +153,9 @@ const { needlePoints, needleBasePoints, needleShadowColor }        = useGaugeNee
       <g class="gauge-minor-ticks">
         <template v-for="tick in minorTicks" :key="`minor-${tick.angle}`">
           <line :x1="tick.outerX" :y1="tick.outerY" :x2="tick.innerX" :y2="tick.innerY"
-                stroke="#ededed" stroke-width="1" stroke-linecap="round" />
+                :stroke="tick.isHighlighted ? tick.highlightColor : '#ededed'"
+                :stroke-width="tick.isHighlighted ? 1.5 : 1"
+                stroke-linecap="round" />
         </template>
       </g>
 
