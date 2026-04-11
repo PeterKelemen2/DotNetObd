@@ -13,7 +13,9 @@ builder.Services.AddSingleton<PidRegistry>();
 builder.Services.AddSingleton<ScheduleStore>();
 builder.Services.AddSingleton<ObdSettingsStore>();
 builder.Services.AddSingleton<ObdDataStore>();
+builder.Services.AddSingleton<SimulationStore>();
 builder.Services.AddHostedService<ObdBackgroundService>();
+builder.Services.AddHostedService<SimulatorBackgroundService>();
 
 builder.Services.ConfigureHttpJsonOptions(opts =>
     opts.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -29,6 +31,7 @@ app.MapRazorPages();
 app.MapObdEndpoints();
 app.MapScheduleEndpoints();
 app.MapSettingsEndpoints();
+app.MapSimulationEndpoints();
 
 app.Run();
 

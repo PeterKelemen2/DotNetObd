@@ -13,6 +13,7 @@ public class ObdBackgroundService : BackgroundService
     private readonly ObdSettingsStore _settingsStore;
     private readonly ObdDataStore _store;
     private readonly ScheduleStore _scheduleStore;
+    private readonly SimulationStore _simulationStore;
     private readonly ILogger<ObdBackgroundService> _logger;
 
     private volatile PidSchedule _activeSchedule = new();
@@ -24,27 +25,43 @@ public class ObdBackgroundService : BackgroundService
         ObdSettingsStore settingsStore,
         ObdDataStore store,
         ScheduleStore scheduleStore,
+        SimulationStore simulationStore,
         ILogger<ObdBackgroundService> logger)
     {
         _settingsStore = settingsStore;
         _store = store;
         _scheduleStore = scheduleStore;
+        _simulationStore = simulationStore;
         _logger = logger;
 
         _scheduleStore.Changed += () => _activeSchedule = _scheduleStore.BuildPidSchedule();
 
-        _settingsStore.Changed += () =>
+        // Both settings changes and test-mode toggles cancel the current session.
+        Action cancelSession = () =>
         {
             var old = Interlocked.Exchange(ref _settingsChangedCts, new CancellationTokenSource());
             old.Cancel();
             old.Dispose();
         };
+        _settingsStore.Changed += cancelSession;
+        _simulationStore.Changed += cancelSession;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
+            // Idle while test mode is active — SimulatorBackgroundService drives the data store.
+            if (_simulationStore.IsTestModeEnabled)
+            {
+                using var idleCts = CancellationTokenSource.CreateLinkedTokenSource(
+                    stoppingToken, _settingsChangedCts.Token);
+                try { await Task.Delay(Timeout.Infinite, idleCts.Token); }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+                catch (OperationCanceledException) { /* test mode toggled off or settings changed */ }
+                continue;
+            }
+
             var settings = _settingsStore.Current;
 
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(
