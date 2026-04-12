@@ -7,6 +7,8 @@ namespace DotNetObd.Api.Services.Spotify;
 
 public class SpotifyApiClient
 {
+    private const string NetworkErrorMessage = "Could not reach Spotify service.";
+
     private readonly SpotifyTokenService _tokenService;
     private readonly SpotifyOptions _options;
 
@@ -253,26 +255,46 @@ public class SpotifyApiClient
         var client = await CreateSpotifyClientAsync(cancellationToken);
         try
         {
-            var request = new PlayerCurrentlyPlayingRequest();
+            var request = new PlayerCurrentPlaybackRequest();
             if (!string.IsNullOrWhiteSpace(_options.Market))
                 request.Market = _options.Market;
 
-            var currentlyPlaying = await client.Player.GetCurrentlyPlaying(request);
+            var playerInfo = await client.Player.GetCurrentPlayback(request);
+            if (playerInfo is null)
+            {
+                return new SpotifyCurrentPlaybackDto(
+                    false,
+                    null,
+                    null,
+                    null,
+                    [],
+                    null,
+                    0,
+                    null,
+                    null,
+                    0);
+            }
 
-            var fullTrack = currentlyPlaying.Item as FullTrack;
+            var fullTrack = playerInfo.Item as FullTrack;
             return new SpotifyCurrentPlaybackDto(
-                currentlyPlaying.IsPlaying,
+                playerInfo.IsPlaying,
                 fullTrack?.Id,
                 fullTrack?.Name,
                 fullTrack?.Album.Name,
                 fullTrack is null ? [] : fullTrack.Artists.Select(a => a.Name).Where(n => !string.IsNullOrWhiteSpace(n)).ToArray(),
                 PickLargestImageUrl(fullTrack?.Album.Images),
                 fullTrack?.DurationMs ?? 0,
-                currentlyPlaying.ProgressMs ?? 0);
+                playerInfo.RepeatState?.ToString()?.ToLowerInvariant(),
+                playerInfo.ShuffleState,
+                playerInfo.ProgressMs);
         }
         catch (APIException ex)
         {
             throw MapApiException(ex);
+        }
+        catch (Exception ex)
+        {
+            throw MapUnexpectedException(ex);
         }
     }
 
@@ -339,6 +361,10 @@ public class SpotifyApiClient
         {
             throw MapApiException(ex);
         }
+        catch (Exception ex)
+        {
+            throw MapUnexpectedException(ex);
+        }
     }
 
     private async Task<SpotifyClient> CreateSpotifyClientAsync(CancellationToken cancellationToken)
@@ -358,6 +384,9 @@ public class SpotifyApiClient
         if (ex is APIUnauthorizedException)
             return new SpotifyServiceException(SpotifyFailureKind.Unauthorized, "Spotify credentials are invalid or expired.", ex);
 
+        if (IsSpotify443Error(ex))
+            return new SpotifyServiceException(SpotifyFailureKind.NetworkError, NetworkErrorMessage, ex);
+
         var statusCode = ex.Response?.StatusCode;
         var message = ex.Message;
 
@@ -371,6 +400,30 @@ public class SpotifyApiClient
             return new SpotifyServiceException(SpotifyFailureKind.Forbidden, "Access to this Spotify resource is forbidden.", ex);
 
         return new SpotifyServiceException(SpotifyFailureKind.BadRequest, message, ex);
+    }
+
+    private static SpotifyServiceException MapUnexpectedException(Exception ex)
+    {
+        if (IsSpotify443Error(ex))
+            return new SpotifyServiceException(SpotifyFailureKind.NetworkError, NetworkErrorMessage, ex);
+
+        return new SpotifyServiceException(SpotifyFailureKind.Upstream, "Spotify request failed unexpectedly.", ex);
+    }
+
+    private static bool IsSpotify443Error(Exception ex)
+    {
+        if (ex is APIException apiEx)
+        {
+            var statusCode = apiEx.Response?.StatusCode;
+            if (statusCode.HasValue && (int)statusCode.Value == 443)
+                return true;
+        }
+
+        var message = ex.Message;
+        if (!string.IsNullOrWhiteSpace(message) && message.Contains("443", StringComparison.Ordinal))
+            return true;
+
+        return ex.InnerException is not null && IsSpotify443Error(ex.InnerException);
     }
 
     private static string? PickLargestImageUrl(IList<Image>? images)

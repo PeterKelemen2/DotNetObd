@@ -128,7 +128,7 @@ public static class SpotifyPayloadMapper
             : 0;
 
         if (!root.TryGetProperty("item", out var item) || item.ValueKind != JsonValueKind.Object)
-            return new SpotifyCurrentPlaybackDto(isPlaying, null, null, null, [], null, 0, progressMs);
+            return new SpotifyCurrentPlaybackDto(isPlaying, null, null, null, [], null, 0, null, null, progressMs);
 
         var trackId = GetStringOrNull(item, "id");
         var songName = GetStringOrNull(item, "name");
@@ -163,6 +163,8 @@ public static class SpotifyPayloadMapper
             artistNames.ToArray(),
             imageUrl,
             durationMs,
+            GetStringOrNull(root, "repeat_state"),
+            root.TryGetProperty("shuffle_state", out var shuffleStateElement) ? shuffleStateElement.ValueKind == JsonValueKind.True : null,
             progressMs);
     }
 

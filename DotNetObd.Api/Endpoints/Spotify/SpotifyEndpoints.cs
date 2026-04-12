@@ -1,6 +1,7 @@
 using DotNetObd.Api.Models.Spotify;
 using DotNetObd.Api.Services.Spotify;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace DotNetObd.Api.Endpoints.Spotify;
@@ -9,6 +10,7 @@ public static class SpotifyEndpoints
 {
     public static WebApplication MapSpotifyEndpoints(this WebApplication app)
     {
+        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("SpotifyEndpoints");
         var group = app.MapGroup("/api/spotify");
 
         group.MapGet("/auth/start", (
@@ -68,6 +70,7 @@ public static class SpotifyEndpoints
             }
             catch (SpotifyServiceException ex)
             {
+                LogSpotifyError(logger, ex, "SpotifyAuthCallback");
                 return ToHttpResult(ex);
             }
         })
@@ -95,6 +98,7 @@ public static class SpotifyEndpoints
             }
             catch (SpotifyServiceException ex)
             {
+                LogSpotifyError(logger, ex, "GetSpotifyPlaylists");
                 return ToHttpResult(ex);
             }
         })
@@ -126,6 +130,7 @@ public static class SpotifyEndpoints
             }
             catch (SpotifyServiceException ex)
             {
+                LogSpotifyError(logger, ex, "GetSpotifyPlaylistTracks");
                 return ToHttpResult(ex);
             }
         })
@@ -143,6 +148,7 @@ public static class SpotifyEndpoints
             }
             catch (SpotifyServiceException ex)
             {
+                LogSpotifyError(logger, ex, "SpotifyPlaybackNext");
                 return ToHttpResult(ex);
             }
         })
@@ -160,6 +166,7 @@ public static class SpotifyEndpoints
             }
             catch (SpotifyServiceException ex)
             {
+                LogSpotifyError(logger, ex, "SpotifyPlaybackPrevious");
                 return ToHttpResult(ex);
             }
         })
@@ -177,6 +184,7 @@ public static class SpotifyEndpoints
             }
             catch (SpotifyServiceException ex)
             {
+                LogSpotifyError(logger, ex, "SpotifyPlaybackPlay");
                 return ToHttpResult(ex);
             }
         })
@@ -194,6 +202,7 @@ public static class SpotifyEndpoints
             }
             catch (SpotifyServiceException ex)
             {
+                LogSpotifyError(logger, ex, "SpotifyPlaybackPause");
                 return ToHttpResult(ex);
             }
         })
@@ -210,6 +219,7 @@ public static class SpotifyEndpoints
             }
             catch (SpotifyServiceException ex)
             {
+                LogSpotifyError(logger, ex, "SpotifyPlaybackCurrent");
                 return ToHttpResult(ex);
             }
         })
@@ -227,6 +237,7 @@ public static class SpotifyEndpoints
             }
             catch (SpotifyServiceException ex)
             {
+                LogSpotifyError(logger, ex, "SpotifyPlaybackShuffle");
                 return ToHttpResult(ex);
             }
         })
@@ -247,6 +258,7 @@ public static class SpotifyEndpoints
             }
             catch (SpotifyServiceException ex)
             {
+                LogSpotifyError(logger, ex, "SpotifyPlaybackRepeat");
                 return ToHttpResult(ex);
             }
         })
@@ -260,6 +272,26 @@ public static class SpotifyEndpoints
            || string.Equals(state, "context", StringComparison.OrdinalIgnoreCase)
            || string.Equals(state, "track", StringComparison.OrdinalIgnoreCase);
 
+    private static void LogSpotifyError(ILogger logger, SpotifyServiceException ex, string endpointName)
+    {
+        var statusCode = ex.Kind switch
+        {
+            SpotifyFailureKind.Unauthorized => StatusCodes.Status401Unauthorized,
+            SpotifyFailureKind.Forbidden => StatusCodes.Status403Forbidden,
+            SpotifyFailureKind.NoActiveDevice => StatusCodes.Status409Conflict,
+            SpotifyFailureKind.NetworkError => StatusCodes.Status503ServiceUnavailable,
+            SpotifyFailureKind.Upstream => StatusCodes.Status502BadGateway,
+            _ => StatusCodes.Status400BadRequest
+        };
+
+        logger.LogWarning(ex,
+            "Spotify endpoint {Endpoint} failed. Kind={Kind}, Status={StatusCode}, Message={Message}",
+            endpointName,
+            ex.Kind,
+            statusCode,
+            ex.Message);
+    }
+
     private static IResult ToHttpResult(SpotifyServiceException ex)
     {
         var statusCode = ex.Kind switch
@@ -267,6 +299,7 @@ public static class SpotifyEndpoints
             SpotifyFailureKind.Unauthorized => StatusCodes.Status401Unauthorized,
             SpotifyFailureKind.Forbidden => StatusCodes.Status403Forbidden,
             SpotifyFailureKind.NoActiveDevice => StatusCodes.Status409Conflict,
+            SpotifyFailureKind.NetworkError => StatusCodes.Status503ServiceUnavailable,
             SpotifyFailureKind.Upstream => StatusCodes.Status502BadGateway,
             _ => StatusCodes.Status400BadRequest
         };

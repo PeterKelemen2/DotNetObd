@@ -95,6 +95,11 @@ public class SpotifyTokenService
         {
             throw new SpotifyServiceException(SpotifyFailureKind.Upstream, "Spotify token exchange failed due to upstream service error.", ex);
         }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogWarning(ex, "Spotify authorization-code exchange failed due to network connectivity.");
+            throw new SpotifyServiceException(SpotifyFailureKind.NetworkError, "Could not reach Spotify accounts service.", ex);
+        }
     }
 
     public async Task<string> GetClientCredentialsTokenAsync(CancellationToken cancellationToken)
@@ -155,6 +160,11 @@ public class SpotifyTokenService
         {
             throw new SpotifyServiceException(SpotifyFailureKind.Upstream, "Spotify token refresh failed due to upstream service error.", ex);
         }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogWarning(ex, "Spotify token refresh failed due to network connectivity.");
+            throw new SpotifyServiceException(SpotifyFailureKind.NetworkError, "Could not reach Spotify accounts service.", ex);
+        }
     }
 
     private async Task RefreshClientCredentialsAsync(CancellationToken cancellationToken)
@@ -183,6 +193,11 @@ public class SpotifyTokenService
         catch (APIException ex)
         {
             throw new SpotifyServiceException(SpotifyFailureKind.Upstream, "Spotify client credentials token request failed.", ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogWarning(ex, "Spotify client credentials token request failed due to network connectivity.");
+            throw new SpotifyServiceException(SpotifyFailureKind.NetworkError, "Could not reach Spotify accounts service.", ex);
         }
     }
 }

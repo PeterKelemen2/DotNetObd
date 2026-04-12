@@ -33,6 +33,8 @@ public record SpotifyCurrentPlaybackDto(
     string[] ArtistNames,
     string? ImageUrl,
     int DurationMs,
+    string? RepeatState,
+    bool? ShuffleState,
     int ProgressMs);
 
 public record SpotifyPlaybackDeviceRequest(string? DeviceId);

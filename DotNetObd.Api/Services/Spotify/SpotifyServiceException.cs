@@ -6,7 +6,8 @@ public enum SpotifyFailureKind
     Forbidden,
     NoActiveDevice,
     Upstream,
-    BadRequest
+    BadRequest,
+    NetworkError
 }
 
 public class SpotifyServiceException : Exception
