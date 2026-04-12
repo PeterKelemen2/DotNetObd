@@ -265,6 +265,7 @@ public static class SpotifyEndpoints
         var statusCode = ex.Kind switch
         {
             SpotifyFailureKind.Unauthorized => StatusCodes.Status401Unauthorized,
+            SpotifyFailureKind.Forbidden => StatusCodes.Status403Forbidden,
             SpotifyFailureKind.NoActiveDevice => StatusCodes.Status409Conflict,
             SpotifyFailureKind.Upstream => StatusCodes.Status502BadGateway,
             _ => StatusCodes.Status400BadRequest

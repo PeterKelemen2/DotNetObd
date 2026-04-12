@@ -3,6 +3,7 @@ namespace DotNetObd.Api.Services.Spotify;
 public enum SpotifyFailureKind
 {
     Unauthorized,
+    Forbidden,
     NoActiveDevice,
     Upstream,
     BadRequest

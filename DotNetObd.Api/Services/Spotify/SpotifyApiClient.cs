@@ -1,25 +1,19 @@
-using System.Net;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using System.Text.Json.Serialization;
 using DotNetObd.Api.Configuration.Spotify;
 using DotNetObd.Api.Models.Spotify;
 using Microsoft.Extensions.Options;
+using SpotifyAPI.Web;
 
 namespace DotNetObd.Api.Services.Spotify;
 
 public class SpotifyApiClient
 {
-    private readonly IHttpClientFactory _httpClientFactory;
     private readonly SpotifyTokenService _tokenService;
     private readonly SpotifyOptions _options;
 
     public SpotifyApiClient(
-        IHttpClientFactory httpClientFactory,
         SpotifyTokenService tokenService,
         IOptions<SpotifyOptions> options)
     {
-        _httpClientFactory = httpClientFactory;
         _tokenService = tokenService;
         _options = options.Value;
     }
@@ -29,12 +23,36 @@ public class SpotifyApiClient
         int offset,
         CancellationToken cancellationToken)
     {
-        using var response = await SendAsync(
-            HttpMethod.Get,
-            $"/v1/me/playlists?limit={limit}&offset={offset}",
-            cancellationToken);
-        var payload = await response.Content.ReadAsStringAsync(cancellationToken);
-        return SpotifyPayloadMapper.MapPlaylists(payload);
+        var client = await CreateSpotifyClientAsync(cancellationToken);
+        try
+        {
+            var paging = await client.Playlists.CurrentUsers(new PlaylistCurrentUsersRequest
+            {
+                Limit = limit,
+                Offset = offset
+            });
+
+            var items = (paging.Items ?? [])
+                .Where(p => !string.IsNullOrWhiteSpace(p.Id))
+                .Select(p => new SpotifyPlaylistSummaryDto(
+                    p.Id!,
+                    p.Name ?? "",
+                    PickLargestImageUrl(p.Images),
+                    p.Items?.Total ?? 0))
+                .ToList();
+
+            return new SpotifyPagedResponse<SpotifyPlaylistSummaryDto>(
+                paging.Limit ?? 0,
+                paging.Offset ?? 0,
+                paging.Total ?? 0,
+                paging.Next,
+                paging.Previous,
+                items);
+        }
+        catch (APIException ex)
+        {
+            throw MapApiException(ex);
+        }
     }
 
     public async Task<SpotifyPagedResponse<SpotifyPlaylistTrackDto>> GetPlaylistTracksAsync(
@@ -43,174 +61,289 @@ public class SpotifyApiClient
         int offset,
         CancellationToken cancellationToken)
     {
-        var market = string.IsNullOrWhiteSpace(_options.Market) ? "from_token" : _options.Market;
-        using var response = await SendAsync(
-            HttpMethod.Get,
-            $"/v1/playlists/{Uri.EscapeDataString(playlistId)}?limit={limit}&offset={offset}&market={Uri.EscapeDataString(market)}",
-            cancellationToken);
+        var userClient = await CreateSpotifyClientAsync(cancellationToken);
 
-        var payload = await response.Content.ReadAsStringAsync(cancellationToken);
+        // Attempt 1: user token + configured market
+        try
+        {
+            return await GetPlaylistTracksPageAsync(userClient, playlistId, limit, offset, _options.Market);
+        }
+        catch (APIException ex) when (IsRetryableWith403(ex))
+        {
+            // Swallow and fall through to the next attempt.
+        }
+        catch (APIException ex)
+        {
+            throw MapApiException(ex);
+        }
 
-        return SpotifyPayloadMapper.MapPlaylistTracks(payload);
+        // Attempt 2: user token without market (market=from_token can be rejected for some public playlists)
+        if (!string.IsNullOrWhiteSpace(_options.Market))
+        {
+            try
+            {
+                return await GetPlaylistTracksPageAsync(userClient, playlistId, limit, offset, null);
+            }
+            catch (APIException ex) when (ex.Response?.StatusCode == System.Net.HttpStatusCode.Forbidden)
+            {
+                // Swallow and fall through to client-credentials attempt.
+            }
+            catch (APIException ex)
+            {
+                throw MapApiException(ex);
+            }
+        }
+
+        // Attempt 3: client credentials — try to bypass the user-ownership restriction for public
+        // playlists. Spotify has been tightening CC access to this endpoint; if it returns 401
+        // (or CC credentials are unavailable) we fall through to the descriptive 403 below
+        // rather than propagating a confusing 401.
+        try
+        {
+            var ccClient = await CreateClientCredentialsSpotifyClientAsync(cancellationToken);
+            return await GetPlaylistTracksPageAsync(ccClient, playlistId, limit, offset, null);
+        }
+        catch (SpotifyServiceException)
+        {
+            // CC credentials unavailable or invalid — fall through.
+        }
+        catch (APIException ex) when (ex is APIUnauthorizedException)
+        {
+            // Spotify rejected the CC token for this endpoint — fall through.
+        }
+        catch (APIException ex)
+        {
+            throw MapApiException(ex);
+        }
+
+        // All attempts exhausted. Spotify restricts /playlists/{id}/tracks to the playlist
+        // owner and collaborators; public playlists owned by other users are not accessible
+        // via the Web API with a user token, and Client Credentials are not accepted either.
+        throw new SpotifyServiceException(
+            SpotifyFailureKind.Forbidden,
+            "This playlist is not accessible. Spotify only allows reading playlist tracks for playlists you own or collaborate on.");
+    }
+
+
+
+    private static bool IsRetryableWith403(APIException ex)
+    {
+        var statusCode = ex.Response?.StatusCode;
+
+        if (statusCode == System.Net.HttpStatusCode.Forbidden)
+            return true;
+
+        // Some Spotify errors for market=from_token come back as 400 without a clear status in the SDK
+        var message = ex.Message;
+        return !string.IsNullOrWhiteSpace(message) &&
+               (message.Contains("market", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("forbidden", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static async Task<SpotifyPagedResponse<SpotifyPlaylistTrackDto>> GetPlaylistTracksPageAsync(
+        SpotifyClient client,
+        string playlistId,
+        int limit,
+        int offset,
+        string? market)
+    {
+        var request = new PlaylistGetItemsRequest
+        {
+            Limit = limit,
+            Offset = offset
+        };
+
+        if (!string.IsNullOrWhiteSpace(market))
+            request.Market = market;
+
+        var paging = await client.Playlists.GetPlaylistItems(playlistId, request);
+
+        var tracks = (paging.Items ?? [])
+            .Select(i => ExtractFullTrack(i))
+            .OfType<FullTrack>()
+            .Where(t => !string.IsNullOrWhiteSpace(t.Id))
+            .Select(t => new SpotifyPlaylistTrackDto(
+                t.Id,
+                t.Name,
+                t.Album.Name,
+                t.Artists.Select(a => a.Name).Where(n => !string.IsNullOrWhiteSpace(n)).ToArray(),
+                PickLargestImageUrl(t.Album.Images),
+                t.DurationMs,
+                t.TrackNumber))
+            .ToList();
+
+        return new SpotifyPagedResponse<SpotifyPlaylistTrackDto>(
+            paging.Limit ?? 0,
+            paging.Offset ?? 0,
+            paging.Total ?? 0,
+            paging.Next,
+            paging.Previous,
+            tracks);
     }
 
     public async Task<SpotifyCurrentPlaybackDto> GetCurrentPlaybackAsync(CancellationToken cancellationToken)
     {
-        var market = string.IsNullOrWhiteSpace(_options.Market) ? "from_token" : _options.Market;
-        using var response = await SendAsync(
-            HttpMethod.Get,
-            $"/v1/me/player?market={Uri.EscapeDataString(market)}",
-            cancellationToken);
+        var client = await CreateSpotifyClientAsync(cancellationToken);
+        try
+        {
+            var request = new PlayerCurrentlyPlayingRequest();
+            if (!string.IsNullOrWhiteSpace(_options.Market))
+                request.Market = _options.Market;
 
-        if (response.StatusCode == HttpStatusCode.NoContent)
-            return new SpotifyCurrentPlaybackDto(false, null, null, null, [], null, 0, 0);
+            var currentlyPlaying = await client.Player.GetCurrentlyPlaying(request);
 
-        var payload = await response.Content.ReadAsStringAsync(cancellationToken);
-        if (string.IsNullOrWhiteSpace(payload))
-            return new SpotifyCurrentPlaybackDto(false, null, null, null, [], null, 0, 0);
-
-        return SpotifyPayloadMapper.MapCurrentPlayback(payload);
+            var fullTrack = currentlyPlaying.Item as FullTrack;
+            return new SpotifyCurrentPlaybackDto(
+                currentlyPlaying.IsPlaying,
+                fullTrack?.Id,
+                fullTrack?.Name,
+                fullTrack?.Album.Name,
+                fullTrack is null ? [] : fullTrack.Artists.Select(a => a.Name).Where(n => !string.IsNullOrWhiteSpace(n)).ToArray(),
+                PickLargestImageUrl(fullTrack?.Album.Images),
+                fullTrack?.DurationMs ?? 0,
+                currentlyPlaying.ProgressMs ?? 0);
+        }
+        catch (APIException ex)
+        {
+            throw MapApiException(ex);
+        }
     }
 
     public Task SkipNextAsync(string? deviceId, CancellationToken cancellationToken)
-        => ExecutePlayerCommandAsync(HttpMethod.Post, "/v1/me/player/next", deviceId, cancellationToken);
+        => ExecutePlayerCommandAsync(client => client.Player.SkipNext(new PlayerSkipNextRequest
+        {
+            DeviceId = deviceId
+        }), cancellationToken);
 
     public Task SkipPreviousAsync(string? deviceId, CancellationToken cancellationToken)
-        => ExecutePlayerCommandAsync(HttpMethod.Post, "/v1/me/player/previous", deviceId, cancellationToken);
+        => ExecutePlayerCommandAsync(client => client.Player.SkipPrevious(new PlayerSkipPreviousRequest
+        {
+            DeviceId = deviceId
+        }), cancellationToken);
 
     public Task PlayAsync(SpotifyPlayRequest? request, CancellationToken cancellationToken)
     {
-        var body = BuildPlayBody(request);
-        return ExecutePlayerCommandAsync(HttpMethod.Put, "/v1/me/player/play", request?.DeviceId, cancellationToken, content: body);
+        var playRequest = new PlayerResumePlaybackRequest
+        {
+            DeviceId = request?.DeviceId,
+            ContextUri = request?.ContextUri,
+            Uris = request?.Uris
+        };
+
+        if (request?.OffsetPosition is >= 0)
+            playRequest.OffsetParam = new PlayerResumePlaybackRequest.Offset { Position = request.OffsetPosition.Value };
+
+        return ExecutePlayerCommandAsync(client => client.Player.ResumePlayback(playRequest), cancellationToken);
     }
 
     public Task PauseAsync(string? deviceId, CancellationToken cancellationToken)
-        => ExecutePlayerCommandAsync(HttpMethod.Put, "/v1/me/player/pause", deviceId, cancellationToken);
+        => ExecutePlayerCommandAsync(client => client.Player.PausePlayback(new PlayerPausePlaybackRequest
+        {
+            DeviceId = deviceId
+        }), cancellationToken);
 
     public Task SetShuffleAsync(bool enabled, string? deviceId, CancellationToken cancellationToken)
     {
-        var path = $"/v1/me/player/shuffle?state={enabled.ToString().ToLowerInvariant()}";
-        if (!string.IsNullOrWhiteSpace(deviceId))
-            path += $"&device_id={Uri.EscapeDataString(deviceId)}";
-
-        return ExecutePlayerCommandAsync(HttpMethod.Put, path, null, cancellationToken, isFullyQualifiedPath: true);
+        return ExecutePlayerCommandAsync(client => client.Player.SetShuffle(new PlayerShuffleRequest(enabled)
+        {
+            DeviceId = deviceId
+        }), cancellationToken);
     }
 
     public Task SetRepeatAsync(string state, string? deviceId, CancellationToken cancellationToken)
     {
-        var path = $"/v1/me/player/repeat?state={Uri.EscapeDataString(state)}";
-        if (!string.IsNullOrWhiteSpace(deviceId))
-            path += $"&device_id={Uri.EscapeDataString(deviceId)}";
+        if (!Enum.TryParse<PlayerSetRepeatRequest.State>(state, true, out var repeatState))
+            throw new SpotifyServiceException(SpotifyFailureKind.BadRequest, "Invalid repeat mode.");
 
-        return ExecutePlayerCommandAsync(HttpMethod.Put, path, null, cancellationToken, isFullyQualifiedPath: true);
+        return ExecutePlayerCommandAsync(client => client.Player.SetRepeat(new PlayerSetRepeatRequest(repeatState)
+        {
+            DeviceId = deviceId
+        }), cancellationToken);
     }
 
-    private async Task ExecutePlayerCommandAsync(
-        HttpMethod method,
-        string path,
-        string? deviceId,
-        CancellationToken cancellationToken,
-        bool isFullyQualifiedPath = false,
-        HttpContent? content = null)
+    private async Task ExecutePlayerCommandAsync(Func<SpotifyClient, Task> action, CancellationToken cancellationToken)
     {
-        var effectivePath = path;
-        if (!isFullyQualifiedPath && !string.IsNullOrWhiteSpace(deviceId))
-            effectivePath = $"{path}?device_id={Uri.EscapeDataString(deviceId)}";
-
-        using var response = await SendAsync(method, effectivePath, cancellationToken, content);
-        _ = response;
-    }
-
-    private async Task<HttpResponseMessage> SendAsync(
-        HttpMethod method,
-        string path,
-        CancellationToken cancellationToken,
-        HttpContent? content = null)
-    {
-        var client = _httpClientFactory.CreateClient("SpotifyApi");
-        var accessToken = await _tokenService.GetAccessTokenAsync(cancellationToken);
-
-        using var request = new HttpRequestMessage(method, path);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        request.Content = content;
-
-        HttpResponseMessage response;
+        var client = await CreateSpotifyClientAsync(cancellationToken);
         try
         {
-            response = await client.SendAsync(request, cancellationToken);
+            await action(client);
         }
-        catch (Exception ex)
+        catch (APIException ex)
         {
-            throw new SpotifyServiceException(SpotifyFailureKind.Upstream, "Failed to reach Spotify API.", ex);
+            throw MapApiException(ex);
         }
-
-        if (response.IsSuccessStatusCode)
-            return response;
-
-        var payload = await response.Content.ReadAsStringAsync(cancellationToken);
-
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
-        {
-            response.Dispose();
-            throw new SpotifyServiceException(SpotifyFailureKind.Unauthorized, "Spotify credentials are invalid or expired.");
-        }
-
-        if ((response.StatusCode == HttpStatusCode.NotFound || response.StatusCode == HttpStatusCode.Forbidden) &&
-            SpotifyPayloadMapper.IsNoActiveDevice(payload))
-        {
-            response.Dispose();
-            throw new SpotifyServiceException(SpotifyFailureKind.NoActiveDevice, "No active Spotify device found.");
-        }
-
-        if ((int)response.StatusCode >= 500 || response.StatusCode == HttpStatusCode.TooManyRequests)
-        {
-            response.Dispose();
-            throw new SpotifyServiceException(SpotifyFailureKind.Upstream, "Spotify service is currently unavailable.");
-        }
-
-        var message = SpotifyPayloadMapper.GetErrorMessage(payload);
-        response.Dispose();
-        throw new SpotifyServiceException(SpotifyFailureKind.BadRequest, message);
     }
 
-    private static HttpContent? BuildPlayBody(SpotifyPlayRequest? request)
+    private async Task<SpotifyClient> CreateSpotifyClientAsync(CancellationToken cancellationToken)
     {
-        if (request is null)
+        var accessToken = await _tokenService.GetAccessTokenAsync(cancellationToken);
+        return new SpotifyClient(accessToken);
+    }
+
+    private async Task<SpotifyClient> CreateClientCredentialsSpotifyClientAsync(CancellationToken cancellationToken)
+    {
+        var accessToken = await _tokenService.GetClientCredentialsTokenAsync(cancellationToken);
+        return new SpotifyClient(accessToken);
+    }
+
+    private static SpotifyServiceException MapApiException(APIException ex)
+    {
+        if (ex is APIUnauthorizedException)
+            return new SpotifyServiceException(SpotifyFailureKind.Unauthorized, "Spotify credentials are invalid or expired.", ex);
+
+        var statusCode = ex.Response?.StatusCode;
+        var message = ex.Message;
+
+        if (!string.IsNullOrWhiteSpace(message) && message.Contains("No active device", StringComparison.OrdinalIgnoreCase))
+            return new SpotifyServiceException(SpotifyFailureKind.NoActiveDevice, "No active Spotify device found.", ex);
+
+        if (ex is APITooManyRequestsException || (statusCode.HasValue && (int)statusCode.Value >= 500))
+            return new SpotifyServiceException(SpotifyFailureKind.Upstream, "Spotify service is currently unavailable.", ex);
+
+        if (statusCode == System.Net.HttpStatusCode.Forbidden)
+            return new SpotifyServiceException(SpotifyFailureKind.Forbidden, "Access to this Spotify resource is forbidden.", ex);
+
+        return new SpotifyServiceException(SpotifyFailureKind.BadRequest, message, ex);
+    }
+
+    private static string? PickLargestImageUrl(IList<Image>? images)
+    {
+        if (images is null || images.Count == 0)
             return null;
 
-        var hasContext = !string.IsNullOrWhiteSpace(request.ContextUri);
-        var hasUris = request.Uris is { Length: > 0 };
-        var hasOffset = request.OffsetPosition.HasValue && request.OffsetPosition.Value >= 0;
-
-        if (!hasContext && !hasUris)
-            return null;
-
-        var body = new SpotifyPlayBody
+        Image? best = null;
+        var bestArea = -1;
+        foreach (var image in images)
         {
-            ContextUri = hasContext ? request.ContextUri : null,
-            Uris = hasUris ? request.Uris : null,
-            Offset = hasOffset ? new SpotifyPlayOffset { Position = request.OffsetPosition!.Value } : null
-        };
+            var width = image.Width;
+            var height = image.Height;
+            var area = width * height;
+            if (area > bestArea)
+            {
+                bestArea = area;
+                best = image;
+            }
+        }
 
-        return JsonContent.Create(body);
+        return best?.Url;
     }
 
-    private sealed class SpotifyPlayBody
+    private static FullTrack? ExtractFullTrack(object playlistEntry)
     {
-        [JsonPropertyName("context_uri")]
-        public string? ContextUri { get; init; }
+        var type = playlistEntry.GetType();
 
-        [JsonPropertyName("uris")]
-        public string[]? Uris { get; init; }
+        foreach (var propName in new[] { "Track", "Item" })
+        {
+            var prop = type.GetProperty(propName);
+            var value = prop?.GetValue(playlistEntry);
+            if (value is FullTrack fullTrack)
+                return fullTrack;
 
-        [JsonPropertyName("offset")]
-        public SpotifyPlayOffset? Offset { get; init; }
-    }
+            if (value is IPlayableItem playable && playable is FullTrack asTrack)
+                return asTrack;
+        }
 
-    private sealed class SpotifyPlayOffset
-    {
-        [JsonPropertyName("position")]
-        public int Position { get; init; }
+        return null;
     }
 }
 

@@ -1,30 +1,30 @@
-using System.Net;
-using System.Net.Http.Headers;
-using System.Text;
-using System.Text.Json;
 using DotNetObd.Api.Configuration.Spotify;
 using DotNetObd.Api.Models.Spotify;
 using Microsoft.Extensions.Options;
+using SpotifyAPI.Web;
 
 namespace DotNetObd.Api.Services.Spotify;
 
 public class SpotifyTokenService
 {
-    private readonly IHttpClientFactory _httpClientFactory;
     private readonly SpotifyOptions _options;
     private readonly ILogger<SpotifyTokenService> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly OAuthClient _oauth = new();
 
     private string? _refreshToken;
     private string? _accessToken;
     private DateTimeOffset _expiresAt = DateTimeOffset.MinValue;
 
+    // Client-credentials token (used for public content not owned by the user)
+    private readonly SemaphoreSlim _ccGate = new(1, 1);
+    private string? _ccAccessToken;
+    private DateTimeOffset _ccExpiresAt = DateTimeOffset.MinValue;
+
     public SpotifyTokenService(
-        IHttpClientFactory httpClientFactory,
         IOptions<SpotifyOptions> options,
         ILogger<SpotifyTokenService> logger)
     {
-        _httpClientFactory = httpClientFactory;
         _options = options.Value;
         _logger = logger;
         _refreshToken = _options.RefreshToken;
@@ -66,66 +66,55 @@ public class SpotifyTokenService
                 "Spotify credentials are not configured. Set Spotify:ClientId and Spotify:ClientSecret.");
         }
 
-        var client = _httpClientFactory.CreateClient("SpotifyAuth");
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/token");
-        request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["grant_type"] = "authorization_code",
-            ["code"] = code,
-            ["redirect_uri"] = redirectUri
-        });
-
-        var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{_options.ClientId}:{_options.ClientSecret}"));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", basic);
-
-        HttpResponseMessage response;
         try
         {
-            response = await client.SendAsync(request, cancellationToken);
+            var tokenResponse = await _oauth.RequestToken(
+                new AuthorizationCodeTokenRequest(_options.ClientId, _options.ClientSecret, code, new Uri(redirectUri)),
+                cancellationToken);
+
+            _accessToken = tokenResponse.AccessToken;
+            _expiresAt = DateTimeOffset.UtcNow.AddSeconds(Math.Max(tokenResponse.ExpiresIn, 60));
+
+            if (!string.IsNullOrWhiteSpace(tokenResponse.RefreshToken))
+            {
+                _refreshToken = tokenResponse.RefreshToken;
+                _options.RefreshToken = tokenResponse.RefreshToken;
+            }
+
+            return new SpotifyAuthExchangeResult(
+                tokenResponse.AccessToken,
+                tokenResponse.ExpiresIn,
+                tokenResponse.RefreshToken);
         }
-        catch (Exception ex)
+        catch (APIUnauthorizedException ex)
         {
-            throw new SpotifyServiceException(SpotifyFailureKind.Upstream, "Failed to reach Spotify accounts service.", ex);
+            _logger.LogWarning(ex, "Spotify authorization-code exchange rejected.");
+            throw new SpotifyServiceException(SpotifyFailureKind.Unauthorized, "Spotify authorization code is invalid or expired.", ex);
         }
-
-        var payload = await response.Content.ReadAsStringAsync(cancellationToken);
-        if (response.StatusCode == HttpStatusCode.Unauthorized || response.StatusCode == HttpStatusCode.BadRequest)
+        catch (APIException ex)
         {
-            _logger.LogWarning("Spotify authorization-code exchange rejected: {StatusCode} {Payload}",
-                (int)response.StatusCode, payload);
-            throw new SpotifyServiceException(SpotifyFailureKind.Unauthorized, "Spotify authorization code is invalid or expired.");
+            throw new SpotifyServiceException(SpotifyFailureKind.Upstream, "Spotify token exchange failed due to upstream service error.", ex);
         }
+    }
 
-        if (!response.IsSuccessStatusCode)
-            throw new SpotifyServiceException(SpotifyFailureKind.Upstream, "Spotify token exchange failed due to upstream service error.");
+    public async Task<string> GetClientCredentialsTokenAsync(CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(_ccAccessToken) && _ccExpiresAt > DateTimeOffset.UtcNow.AddSeconds(30))
+            return _ccAccessToken;
 
-        using var doc = JsonDocument.Parse(payload);
-        if (!doc.RootElement.TryGetProperty("access_token", out var tokenElement))
-            throw new SpotifyServiceException(SpotifyFailureKind.Upstream, "Spotify token response did not include access_token.");
-
-        var accessToken = tokenElement.GetString();
-        if (string.IsNullOrWhiteSpace(accessToken))
-            throw new SpotifyServiceException(SpotifyFailureKind.Upstream, "Spotify token response included an empty access token.");
-
-        var expiresIn = doc.RootElement.TryGetProperty("expires_in", out var expiresInElement)
-            ? expiresInElement.GetInt32()
-            : 3600;
-
-        var refreshToken = doc.RootElement.TryGetProperty("refresh_token", out var refreshTokenElement)
-            ? refreshTokenElement.GetString()
-            : null;
-
-        _accessToken = accessToken;
-        _expiresAt = DateTimeOffset.UtcNow.AddSeconds(Math.Max(expiresIn, 60));
-
-        if (!string.IsNullOrWhiteSpace(refreshToken))
+        await _ccGate.WaitAsync(cancellationToken);
+        try
         {
-            _refreshToken = refreshToken;
-            _options.RefreshToken = refreshToken;
-        }
+            if (!string.IsNullOrWhiteSpace(_ccAccessToken) && _ccExpiresAt > DateTimeOffset.UtcNow.AddSeconds(30))
+                return _ccAccessToken;
 
-        return new SpotifyAuthExchangeResult(accessToken, expiresIn, refreshToken);
+            await RefreshClientCredentialsAsync(cancellationToken);
+            return _ccAccessToken!;
+        }
+        finally
+        {
+            _ccGate.Release();
+        }
     }
 
     private void EnsureConfigured()
@@ -142,68 +131,58 @@ public class SpotifyTokenService
 
     private async Task RefreshTokenAsync(CancellationToken cancellationToken)
     {
-        var client = _httpClientFactory.CreateClient("SpotifyAuth");
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/token");
-        request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["grant_type"] = "refresh_token",
-            ["refresh_token"] = _refreshToken!
-        });
-
-        var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{_options.ClientId}:{_options.ClientSecret}"));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", basic);
-
-        HttpResponseMessage response;
         try
         {
-            response = await client.SendAsync(request, cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            throw new SpotifyServiceException(
-                SpotifyFailureKind.Upstream,
-                "Failed to reach Spotify accounts service.",
-                ex);
-        }
+            var tokenResponse = await _oauth.RequestToken(
+                new AuthorizationCodeRefreshRequest(_options.ClientId, _options.ClientSecret, _refreshToken!),
+                cancellationToken);
 
-        var payload = await response.Content.ReadAsStringAsync(cancellationToken);
-        if (response.StatusCode == HttpStatusCode.Unauthorized || response.StatusCode == HttpStatusCode.BadRequest)
-        {
-            _logger.LogWarning("Spotify token refresh rejected: {StatusCode} {Payload}", (int)response.StatusCode, payload);
-            throw new SpotifyServiceException(SpotifyFailureKind.Unauthorized, "Spotify credentials are invalid or expired.");
-        }
+            _accessToken = tokenResponse.AccessToken;
+            _expiresAt = DateTimeOffset.UtcNow.AddSeconds(Math.Max(tokenResponse.ExpiresIn, 60));
 
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new SpotifyServiceException(
-                SpotifyFailureKind.Upstream,
-                "Spotify token refresh failed due to upstream service error.");
-        }
-
-        using var doc = JsonDocument.Parse(payload);
-        if (!doc.RootElement.TryGetProperty("access_token", out var tokenElement))
-            throw new SpotifyServiceException(SpotifyFailureKind.Upstream, "Spotify token response did not include access_token.");
-
-        var token = tokenElement.GetString();
-        var expiresIn = doc.RootElement.TryGetProperty("expires_in", out var expiresInElement)
-            ? expiresInElement.GetInt32()
-            : 3600;
-
-        if (string.IsNullOrWhiteSpace(token))
-            throw new SpotifyServiceException(SpotifyFailureKind.Upstream, "Spotify token response included an empty access token.");
-
-        _accessToken = token;
-        _expiresAt = DateTimeOffset.UtcNow.AddSeconds(Math.Max(expiresIn, 60));
-
-        if (doc.RootElement.TryGetProperty("refresh_token", out var refreshTokenElement))
-        {
-            var refreshed = refreshTokenElement.GetString();
-            if (!string.IsNullOrWhiteSpace(refreshed))
+            if (!string.IsNullOrWhiteSpace(tokenResponse.RefreshToken))
             {
-                _refreshToken = refreshed;
-                _options.RefreshToken = refreshed;
+                _refreshToken = tokenResponse.RefreshToken;
+                _options.RefreshToken = tokenResponse.RefreshToken;
             }
+        }
+        catch (APIUnauthorizedException ex)
+        {
+            _logger.LogWarning(ex, "Spotify token refresh rejected.");
+            throw new SpotifyServiceException(SpotifyFailureKind.Unauthorized, "Spotify credentials are invalid or expired.", ex);
+        }
+        catch (APIException ex)
+        {
+            throw new SpotifyServiceException(SpotifyFailureKind.Upstream, "Spotify token refresh failed due to upstream service error.", ex);
+        }
+    }
+
+    private async Task RefreshClientCredentialsAsync(CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(_options.ClientId) || string.IsNullOrWhiteSpace(_options.ClientSecret))
+        {
+            throw new SpotifyServiceException(
+                SpotifyFailureKind.Unauthorized,
+                "Spotify credentials are not configured. Set Spotify:ClientId and Spotify:ClientSecret.");
+        }
+
+        try
+        {
+            var tokenResponse = await _oauth.RequestToken(
+                new ClientCredentialsRequest(_options.ClientId, _options.ClientSecret),
+                cancellationToken);
+
+            _ccAccessToken = tokenResponse.AccessToken;
+            _ccExpiresAt = DateTimeOffset.UtcNow.AddSeconds(Math.Max(tokenResponse.ExpiresIn, 60));
+        }
+        catch (APIUnauthorizedException ex)
+        {
+            _logger.LogWarning(ex, "Spotify client credentials request rejected.");
+            throw new SpotifyServiceException(SpotifyFailureKind.Unauthorized, "Spotify client credentials are invalid.", ex);
+        }
+        catch (APIException ex)
+        {
+            throw new SpotifyServiceException(SpotifyFailureKind.Upstream, "Spotify client credentials token request failed.", ex);
         }
     }
 }

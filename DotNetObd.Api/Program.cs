@@ -47,17 +47,6 @@ builder.Services.AddSingleton<SpotifyApiClient>();
 builder.Services.AddHostedService<ObdBackgroundService>();
 builder.Services.AddHostedService<SimulatorBackgroundService>();
 
-builder.Services.AddHttpClient("SpotifyApi", (sp, client) =>
-{
-    var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<SpotifyOptions>>().Value;
-    client.BaseAddress = new Uri(options.ApiBaseUrl.TrimEnd('/'));
-});
-
-builder.Services.AddHttpClient("SpotifyAuth", (sp, client) =>
-{
-    var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<SpotifyOptions>>().Value;
-    client.BaseAddress = new Uri(options.AccountsBaseUrl.TrimEnd('/'));
-});
 
 builder.Services.ConfigureHttpJsonOptions(opts =>
     opts.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
