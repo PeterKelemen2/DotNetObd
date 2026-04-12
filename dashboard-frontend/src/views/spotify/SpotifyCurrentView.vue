@@ -31,9 +31,22 @@ function formatDuration(ms) {
 </script>
 
 <template>
-  <div class="w-[350px] flex flex-col gap-2 rounded-xl bg-gray-700 p-3">
+  <div class="relative w-[350px] flex flex-col gap-2 rounded-xl overflow-hidden p-3">
 
-    <div class="flex items-center gap-3">
+    <!-- Background image -->
+    <div class="absolute inset-0 z-1">
+      <img
+        v-if="playbackImageUrl"
+        :src="playbackImageUrl"
+        alt=""
+        class="h-full w-full object-cover scale-110"
+        style="filter: blur(4px) saturate(100%)"
+      />
+      <div v-else class="h-full w-full bg-gray-700" />
+      <div class="absolute inset-0 bg-black/50" />
+    </div>
+
+    <div class="flex items-center gap-3 z-2">
 
       <!-- Album art -->
       <div class="shrink-0 size-16 rounded-lg overflow-hidden bg-gray-800">
@@ -50,18 +63,18 @@ function formatDuration(ms) {
 
       <!-- Track info -->
       <div class="flex-1 min-w-0">
-        <p class="text-sm font-semibold text-white truncate">{{ spotify.playback.value.songName ?? spotify.selectedTrackItem.value?.songName ?? 'No track' }}</p>
+        <p class=" text-sm font-semibold text-white truncate">{{ spotify.playback.value.songName ?? spotify.selectedTrackItem.value?.songName ?? 'No track' }}</p>
         <p class="text-xs text-gray-300 truncate">{{ (spotify.playback.value.artistNames?.length ? spotify.playback.value.artistNames.join(', ') : spotify.selectedTrackItem.value?.artistNames?.join(', ')) ?? 'Unknown artist' }}</p>
         <p class="text-xs text-gray-400 truncate">{{ spotify.playback.value.albumName ?? spotify.selectedTrackItem.value?.albumName ?? 'Unknown album' }}</p>
       </div>
 
       <!-- Controls -->
-      <div class="flex items-center gap-1 shrink-0">
+      <div class="flex items-center gap-2 shrink-0">
         <Shuffle class="size-4" :class="spotify.shuffleEnabled.value ? 'text-white' : 'text-gray-500'" />
-        <SkipBack class="size-4 text-white" />
+<!--        <SkipBack class="size-4 text-white" />-->
         <Pause v-if="spotify.playback.value.isPlaying" class="size-5 text-white" />
         <Play v-else class="size-5 text-white" />
-        <SkipForward class="size-4 text-white" />
+<!--        <SkipForward class="size-4 text-white" />-->
         <Repeat1 v-if="spotify.shuffleEnabled.value === 'track'" class="size-4 text-white" />
         <Repeat v-else class="size-4" :class="spotify.shuffleEnabled.value === 'context' ? 'text-white' : 'text-gray-500'" />
       </div>
@@ -70,7 +83,7 @@ function formatDuration(ms) {
 
     <!-- Progress bar -->
     <div
-      class="h-1.5 rounded-full bg-gray-800 overflow-hidden"
+      class="h-1.5 rounded-full bg-gray-800 shadow shadow-black/70 overflow-hidden z-2"
       role="progressbar"
       :aria-valuenow="Math.round(progressPercent)"
       aria-valuemin="0"
