@@ -49,12 +49,12 @@ function formatDuration(ms) {
     <div class="flex items-center gap-3 z-2">
 
       <!-- Album art -->
-      <div class="shrink-0 size-16 rounded-lg overflow-hidden bg-gray-800">
+      <div class="shrink-0 size-16 rounded-lg overflow-hidden bg-gray-800 shadow-lg shadow-black/70">
         <img
           v-if="playbackImageUrl"
           :src="playbackImageUrl"
           alt="Album cover"
-          class="h-full w-full object-cover"
+          class="h-full w-full object-cover [shadow:0_1px_4px_rgba(0,0,0,0.8)]"
         />
         <div v-else class="h-full w-full grid place-items-center text-gray-400">
           <Disc class="size-10" />
@@ -62,14 +62,14 @@ function formatDuration(ms) {
       </div>
 
       <!-- Track info -->
-      <div class="flex-1 min-w-0">
+      <div class="flex-1 min-w-0 [text-shadow:0_1px_4px_rgba(0,0,0,0.8)]">
         <p class=" text-sm font-semibold text-white truncate">{{ spotify.playback.value.songName ?? spotify.selectedTrackItem.value?.songName ?? 'No track' }}</p>
         <p class="text-xs text-gray-300 truncate">{{ (spotify.playback.value.artistNames?.length ? spotify.playback.value.artistNames.join(', ') : spotify.selectedTrackItem.value?.artistNames?.join(', ')) ?? 'Unknown artist' }}</p>
         <p class="text-xs text-gray-400 truncate">{{ spotify.playback.value.albumName ?? spotify.selectedTrackItem.value?.albumName ?? 'Unknown album' }}</p>
       </div>
 
       <!-- Controls -->
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="flex items-center gap-2 shrink-0 [&>*]:[filter:drop-shadow(0_1px_4px_rgba(0,0,0,0.8))]">
         <Shuffle class="size-4" :class="spotify.shuffleEnabled.value ? 'text-white' : 'text-gray-500'" />
 <!--        <SkipBack class="size-4 text-white" />-->
         <Pause v-if="spotify.playback.value.isPlaying" class="size-5 text-white" />
