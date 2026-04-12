@@ -116,6 +116,33 @@ public class SpotifyApiClient
             throw MapApiException(ex);
         }
 
+        // Attempt 4: playlist-details endpoint. In practice this can succeed for some public
+        // playlists where the direct items endpoint is denied.
+        try
+        {
+            return await GetPlaylistTracksFromPlaylistDetailsAsync(userClient, playlistId, limit, offset, _options.Market);
+        }
+        catch (APIException ex) when (IsRetryableWith403(ex))
+        {
+            // Swallow and retry once without market.
+        }
+        catch (APIException ex)
+        {
+            throw MapApiException(ex);
+        }
+
+        if (!string.IsNullOrWhiteSpace(_options.Market))
+        {
+            try
+            {
+                return await GetPlaylistTracksFromPlaylistDetailsAsync(userClient, playlistId, limit, offset, null);
+            }
+            catch (APIException ex)
+            {
+                throw MapApiException(ex);
+            }
+        }
+
         // All attempts exhausted. Spotify restricts /playlists/{id}/tracks to the playlist
         // owner and collaborators; public playlists owned by other users are not accessible
         // via the Web API with a user token, and Client Credentials are not accepted either.
@@ -178,6 +205,46 @@ public class SpotifyApiClient
             paging.Total ?? 0,
             paging.Next,
             paging.Previous,
+            tracks);
+    }
+
+    private static async Task<SpotifyPagedResponse<SpotifyPlaylistTrackDto>> GetPlaylistTracksFromPlaylistDetailsAsync(
+        SpotifyClient client,
+        string playlistId,
+        int limit,
+        int offset,
+        string? market)
+    {
+        var playlist = await client.Playlists.Get(playlistId);
+        var items = EnumeratePlaylistTrackEntries(playlist).ToList();
+
+        var tracks = items
+            .Skip(offset)
+            .Take(limit)
+            .Select(ExtractFullTrack)
+            .OfType<FullTrack>()
+            .Where(t => !string.IsNullOrWhiteSpace(t.Id))
+            .Select(t => new SpotifyPlaylistTrackDto(
+                t.Id,
+                t.Name,
+                t.Album.Name,
+                t.Artists.Select(a => a.Name).Where(n => !string.IsNullOrWhiteSpace(n)).ToArray(),
+                PickLargestImageUrl(t.Album.Images),
+                t.DurationMs,
+                t.TrackNumber))
+            .ToList();
+
+        var paging = playlist.Items;
+        var total = paging?.Total ?? items.Count;
+        var next = offset + limit < total ? $"{playlistId}/tracks?limit={limit}&offset={offset + limit}" : null;
+        var previous = offset > 0 ? $"{playlistId}/tracks?limit={limit}&offset={Math.Max(0, offset - limit)}" : null;
+
+        return new SpotifyPagedResponse<SpotifyPlaylistTrackDto>(
+            limit,
+            offset,
+            total,
+            next,
+            previous,
             tracks);
     }
 
@@ -344,6 +411,19 @@ public class SpotifyApiClient
         }
 
         return null;
+    }
+
+    private static IEnumerable<object> EnumeratePlaylistTrackEntries(FullPlaylist playlist)
+    {
+        if (playlist.Items?.Items is { Count: > 0 })
+            return playlist.Items.Items.Cast<object>();
+
+#pragma warning disable CS0618
+        if (playlist.Tracks?.Items is { Count: > 0 })
+            return playlist.Tracks.Items.Cast<object>();
+#pragma warning restore CS0618
+
+        return [];
     }
 }
 
