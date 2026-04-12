@@ -1,0 +1,21 @@
+namespace DotNetObd.Api.Services.Spotify;
+
+public enum SpotifyFailureKind
+{
+    Unauthorized,
+    NoActiveDevice,
+    Upstream,
+    BadRequest
+}
+
+public class SpotifyServiceException : Exception
+{
+    public SpotifyServiceException(SpotifyFailureKind kind, string message, Exception? innerException = null)
+        : base(message, innerException)
+    {
+        Kind = kind;
+    }
+
+    public SpotifyFailureKind Kind { get; }
+}
+

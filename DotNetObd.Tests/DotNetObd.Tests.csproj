@@ -20,4 +20,8 @@
         <Using Include="NUnit.Framework"/>
     </ItemGroup>
 
+    <ItemGroup>
+        <ProjectReference Include="..\DotNetObd.Api\DotNetObd.Api.csproj" />
+    </ItemGroup>
+    
 </Project>
