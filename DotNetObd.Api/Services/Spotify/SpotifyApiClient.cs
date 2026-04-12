@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json.Serialization;
 using DotNetObd.Api.Configuration.Spotify;
 using DotNetObd.Api.Models.Spotify;
 using Microsoft.Extensions.Options;
@@ -44,7 +46,7 @@ public class SpotifyApiClient
         var market = string.IsNullOrWhiteSpace(_options.Market) ? "from_token" : _options.Market;
         using var response = await SendAsync(
             HttpMethod.Get,
-            $"/v1/playlists/{Uri.EscapeDataString(playlistId)}/tracks?limit={limit}&offset={offset}&market={Uri.EscapeDataString(market)}",
+            $"/v1/playlists/{Uri.EscapeDataString(playlistId)}?limit={limit}&offset={offset}&market={Uri.EscapeDataString(market)}",
             cancellationToken);
 
         var payload = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -76,8 +78,11 @@ public class SpotifyApiClient
     public Task SkipPreviousAsync(string? deviceId, CancellationToken cancellationToken)
         => ExecutePlayerCommandAsync(HttpMethod.Post, "/v1/me/player/previous", deviceId, cancellationToken);
 
-    public Task PlayAsync(string? deviceId, CancellationToken cancellationToken)
-        => ExecutePlayerCommandAsync(HttpMethod.Put, "/v1/me/player/play", deviceId, cancellationToken);
+    public Task PlayAsync(SpotifyPlayRequest? request, CancellationToken cancellationToken)
+    {
+        var body = BuildPlayBody(request);
+        return ExecutePlayerCommandAsync(HttpMethod.Put, "/v1/me/player/play", request?.DeviceId, cancellationToken, content: body);
+    }
 
     public Task PauseAsync(string? deviceId, CancellationToken cancellationToken)
         => ExecutePlayerCommandAsync(HttpMethod.Put, "/v1/me/player/pause", deviceId, cancellationToken);
@@ -105,23 +110,29 @@ public class SpotifyApiClient
         string path,
         string? deviceId,
         CancellationToken cancellationToken,
-        bool isFullyQualifiedPath = false)
+        bool isFullyQualifiedPath = false,
+        HttpContent? content = null)
     {
         var effectivePath = path;
         if (!isFullyQualifiedPath && !string.IsNullOrWhiteSpace(deviceId))
             effectivePath = $"{path}?device_id={Uri.EscapeDataString(deviceId)}";
 
-        using var response = await SendAsync(method, effectivePath, cancellationToken);
+        using var response = await SendAsync(method, effectivePath, cancellationToken, content);
         _ = response;
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(
+        HttpMethod method,
+        string path,
+        CancellationToken cancellationToken,
+        HttpContent? content = null)
     {
         var client = _httpClientFactory.CreateClient("SpotifyApi");
         var accessToken = await _tokenService.GetAccessTokenAsync(cancellationToken);
 
         using var request = new HttpRequestMessage(method, path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        request.Content = content;
 
         HttpResponseMessage response;
         try
@@ -160,6 +171,46 @@ public class SpotifyApiClient
         var message = SpotifyPayloadMapper.GetErrorMessage(payload);
         response.Dispose();
         throw new SpotifyServiceException(SpotifyFailureKind.BadRequest, message);
+    }
+
+    private static HttpContent? BuildPlayBody(SpotifyPlayRequest? request)
+    {
+        if (request is null)
+            return null;
+
+        var hasContext = !string.IsNullOrWhiteSpace(request.ContextUri);
+        var hasUris = request.Uris is { Length: > 0 };
+        var hasOffset = request.OffsetPosition.HasValue && request.OffsetPosition.Value >= 0;
+
+        if (!hasContext && !hasUris)
+            return null;
+
+        var body = new SpotifyPlayBody
+        {
+            ContextUri = hasContext ? request.ContextUri : null,
+            Uris = hasUris ? request.Uris : null,
+            Offset = hasOffset ? new SpotifyPlayOffset { Position = request.OffsetPosition!.Value } : null
+        };
+
+        return JsonContent.Create(body);
+    }
+
+    private sealed class SpotifyPlayBody
+    {
+        [JsonPropertyName("context_uri")]
+        public string? ContextUri { get; init; }
+
+        [JsonPropertyName("uris")]
+        public string[]? Uris { get; init; }
+
+        [JsonPropertyName("offset")]
+        public SpotifyPlayOffset? Offset { get; init; }
+    }
+
+    private sealed class SpotifyPlayOffset
+    {
+        [JsonPropertyName("position")]
+        public int Position { get; init; }
     }
 }
 

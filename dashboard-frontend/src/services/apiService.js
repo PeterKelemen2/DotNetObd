@@ -57,3 +57,87 @@ export function getSettings() {
 export function saveSettings(serialPort, baudRate) {
     return client.post('/api/settings', { serialPort, baudRate }).then(r => r.data)
 }
+
+const spotifyBase = '/api/spotify'
+
+// GET /api/spotify/auth/start
+// Returns a backend URL that redirects to Spotify auth.
+export function getSpotifyAuthStartUrl() {
+    const base = client.defaults.baseURL?.replace(/\/$/, '') ?? ''
+    return `${base}${spotifyBase}/auth/start`
+}
+
+// GET /api/spotify/auth/callback?code=...&state=...
+// Returns: { message, refreshTokenReceived, refreshToken }
+export function completeSpotifyAuthCallback(code, state) {
+    return client.get(`${spotifyBase}/auth/callback`, { params: { code, state } }).then(r => r.data)
+}
+
+// GET /api/spotify/playlists?limit&offset
+// Returns: { limit, offset, total, next, previous, items }
+export function getSpotifyPlaylists(limit = 50, offset = 0) {
+    return client.get(`${spotifyBase}/playlists`, { params: { limit, offset } }).then(r => r.data)
+}
+
+// GET /api/spotify/playlists/{playlistId}/tracks?limit&offset
+// Returns: { limit, offset, total, next, previous, items }
+export function getSpotifyPlaylistTracks(playlistId, limit = 50, offset = 0) {
+    return client.get(`${spotifyBase}/playlists/${encodeURIComponent(playlistId)}/tracks`, {
+        params: { limit, offset }
+    }).then(r => r.data)
+}
+
+// GET /api/spotify/playback/current
+// Returns: { isPlaying, trackId, songName, albumName, artistNames, imageUrl, durationMs, progressMs }
+export function getSpotifyCurrentPlayback() {
+    return client.get(`${spotifyBase}/playback/current`).then(r => r.data)
+}
+
+// POST /api/spotify/playback/next
+// Body: { deviceId? }
+export function spotifyNext(deviceId = null) {
+    return client.post(`${spotifyBase}/playback/next`, { deviceId }).then(r => r.data)
+}
+
+// POST /api/spotify/playback/previous
+// Body: { deviceId? }
+export function spotifyPrevious(deviceId = null) {
+    return client.post(`${spotifyBase}/playback/previous`, { deviceId }).then(r => r.data)
+}
+
+// POST /api/spotify/playback/play
+// Body: { deviceId?, contextUri?, offsetPosition?, uris? }
+export function spotifyPlay(options = {}) {
+    const {
+        deviceId = null,
+        contextUri = null,
+        offsetPosition = null,
+        uris = null
+    } = options
+
+    return client.post(`${spotifyBase}/playback/play`, {
+        deviceId,
+        contextUri,
+        offsetPosition,
+        uris
+    }).then(r => r.data)
+}
+
+// POST /api/spotify/playback/pause
+// Body: { deviceId? }
+export function spotifyPause(deviceId = null) {
+    return client.post(`${spotifyBase}/playback/pause`, { deviceId }).then(r => r.data)
+}
+
+// POST /api/spotify/playback/shuffle
+// Body: { state, deviceId? }
+export function setSpotifyShuffle(state, deviceId = null) {
+    return client.post(`${spotifyBase}/playback/shuffle`, { state, deviceId }).then(r => r.data)
+}
+
+// POST /api/spotify/playback/repeat
+// Body: { state: off|context|track, deviceId? }
+export function setSpotifyRepeat(state, deviceId = null) {
+    return client.post(`${spotifyBase}/playback/repeat`, { state, deviceId }).then(r => r.data)
+}
+

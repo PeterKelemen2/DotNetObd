@@ -166,13 +166,13 @@ public static class SpotifyEndpoints
         .WithName("SpotifyPlaybackPrevious");
 
         group.MapPost("/playback/play", async (
-            [FromBody] SpotifyPlaybackDeviceRequest? request,
+            [FromBody] SpotifyPlayRequest? request,
             SpotifyApiClient client,
             CancellationToken cancellationToken) =>
         {
             try
             {
-                await client.PlayAsync(request?.DeviceId, cancellationToken);
+                await client.PlayAsync(request, cancellationToken);
                 return Results.Ok();
             }
             catch (SpotifyServiceException ex)

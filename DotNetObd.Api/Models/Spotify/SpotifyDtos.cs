@@ -37,6 +37,12 @@ public record SpotifyCurrentPlaybackDto(
 
 public record SpotifyPlaybackDeviceRequest(string? DeviceId);
 
+public record SpotifyPlayRequest(
+    string? DeviceId,
+    string? ContextUri,
+    int? OffsetPosition,
+    string[]? Uris);
+
 public record SpotifyShuffleRequest(bool State, string? DeviceId);
 
 public record SpotifyRepeatRequest(string State, string? DeviceId);
