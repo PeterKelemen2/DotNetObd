@@ -118,7 +118,8 @@ function scheduleClusterScaleRecalc() {
   })
 }
 
-function smoothTowards(current, target, dtMs, tauMs = 180) {
+function smoothTowards(current, target, dtMs, tauMs = 60) {
+  if (tauMs <= 0) return target
   const alpha = 1 - Math.exp(-dtMs / tauMs)
   return current + (target - current) * alpha
 }
@@ -127,14 +128,17 @@ function animationTick(ts) {
   const dt = lastFrameTs > 0 ? Math.min(50, ts - lastFrameTs) : 16
   lastFrameTs = ts
 
-  liveRpm.value = smoothTowards(liveRpm.value, targetRpm.value, dt)
-  liveSpeed.value = smoothTowards(liveSpeed.value, targetSpeed.value, dt)
-  liveCoolant.value = smoothTowards(liveCoolant.value, targetCoolant.value, dt)
-  liveIntakeTemp.value = smoothTowards(liveIntakeTemp.value, targetIntakeTemp.value, dt)
-  liveThrottle.value = smoothTowards(liveThrottle.value, targetThrottle.value, dt)
-  liveMaf.value = smoothTowards(liveMaf.value, targetMaf.value, dt)
-  liveEngLoad.value = smoothTowards(liveEngLoad.value, targetEngLoad.value, dt)
-  liveFuelLevel.value = smoothTowards(liveFuelLevel.value, targetFuelLevel.value, dt)
+  // Fast-changing signals: minimal smoothing so the gauge tracks the data tightly.
+  liveRpm.value = smoothTowards(liveRpm.value, targetRpm.value, dt, 40)
+  liveSpeed.value = smoothTowards(liveSpeed.value, targetSpeed.value, dt, 50)
+  liveThrottle.value = smoothTowards(liveThrottle.value, targetThrottle.value, dt, 40)
+  liveMaf.value = smoothTowards(liveMaf.value, targetMaf.value, dt, 50)
+  liveEngLoad.value = smoothTowards(liveEngLoad.value, targetEngLoad.value, dt, 50)
+
+  // Slow-changing signals: a touch more smoothing is fine.
+  liveCoolant.value = smoothTowards(liveCoolant.value, targetCoolant.value, dt, 120)
+  liveIntakeTemp.value = smoothTowards(liveIntakeTemp.value, targetIntakeTemp.value, dt, 120)
+  liveFuelLevel.value = smoothTowards(liveFuelLevel.value, targetFuelLevel.value, dt, 200)
 
   animationHandle = window.requestAnimationFrame(animationTick)
 }
@@ -189,10 +193,10 @@ onBeforeUnmount(() => {
  */
 const WARP_CURVE = [
   [10, 1],
-  [40, 5],
-  [90, 12],
-  [130, 38],
-  [180, 72],
+  [30, 40],
+  [90, 70],
+  [130, 80],
+  [180, 90],
   [220, 100],
 ]
 

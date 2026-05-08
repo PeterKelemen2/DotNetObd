@@ -34,8 +34,8 @@
     },
     {
       "pidCode": "0D",
-      "min": 0,
-      "max": 220,
+      "min": 30,
+      "max": 210,
       "phases": null
     },
     {

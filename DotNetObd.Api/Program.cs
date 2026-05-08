@@ -24,7 +24,10 @@ builder.Services.AddCors(options =>
         if (allowedOrigins.Length == 0)
         {
             // Keep the API locked down unless origins are configured.
-            policy.WithOrigins("http://localhost:5173");
+            policy.WithOrigins(
+                "http://localhost:5173",
+                "http://127.0.0.1:5173"
+            );
         }
         else
         {
@@ -33,6 +36,7 @@ builder.Services.AddCors(options =>
 
         policy.AllowAnyHeader();
         policy.AllowAnyMethod();
+        policy.AllowCredentials();
     });
 });
 
@@ -56,7 +60,7 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 
-app.UseHttpsRedirection();
+// app.UseHttpsRedirection();
 app.UseCors("FrontendCors");
 app.UseStaticFiles();
 app.MapRazorPages();

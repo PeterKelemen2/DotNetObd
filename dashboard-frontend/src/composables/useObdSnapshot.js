@@ -8,6 +8,8 @@ const STATUS_BADGE = {
   simulating: 'badge bg-info text-dark'
 }
 
+const STREAM_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:5217').replace(/\/$/, '')
+
 function coerceSnapshot(raw) {
   return {
     connectionStatus: raw?.connectionStatus ?? 'Connecting',
@@ -33,10 +35,65 @@ export function useObdSnapshot() {
   let snapshotIntervalMs = 100
   let healthIntervalMs = 1000
 
+  // SSE state
+  let eventSource = null
+  let useStream = true
+  let streamReconnectTimer = null
+
   function clearPollTimer() {
     if (pollTimer != null) {
       window.clearTimeout(pollTimer)
       pollTimer = null
+    }
+  }
+
+  function clearStreamReconnectTimer() {
+    if (streamReconnectTimer != null) {
+      window.clearTimeout(streamReconnectTimer)
+      streamReconnectTimer = null
+    }
+  }
+
+  function closeEventSource() {
+    if (eventSource != null) {
+      try { eventSource.close() } catch { /* ignore */ }
+      eventSource = null
+    }
+  }
+
+  function openEventSource() {
+    closeEventSource()
+    if (!isPolling) return
+
+    try {
+      eventSource = new EventSource(`${STREAM_BASE_URL}/obd/stream`)
+    } catch {
+      // Browser doesn't support EventSource — fall back to polling.
+      useStream = false
+      void runPollingTick()
+      return
+    }
+
+    eventSource.onmessage = (ev) => {
+      if (!ev?.data) return
+      try {
+        const data = JSON.parse(ev.data)
+        setSnapshot(data)
+        if (isReconnecting.value) isReconnecting.value = false
+      } catch {
+        // malformed payload — ignore
+      }
+    }
+
+    eventSource.onerror = () => {
+      // Connection dropped (server restart, network blip). Mark reconnecting and retry.
+      isReconnecting.value = true
+      closeEventSource()
+      clearStreamReconnectTimer()
+      streamReconnectTimer = window.setTimeout(() => {
+        if (!isPolling) return
+        openEventSource()
+      }, healthIntervalMs)
     }
   }
 
@@ -46,7 +103,7 @@ export function useObdSnapshot() {
   }
 
   async function runPollingTick() {
-    if (!isPolling) return
+    if (!isPolling || useStream) return
 
     if (isReconnecting.value) {
       try {
@@ -78,15 +135,23 @@ export function useObdSnapshot() {
   function startAutoPolling(options = {}) {
     snapshotIntervalMs = options.snapshotIntervalMs ?? 100
     healthIntervalMs = options.healthIntervalMs ?? 1000
+    useStream = options.useStream !== false && typeof window !== 'undefined' && 'EventSource' in window
 
     if (isPolling) return
     isPolling = true
-    void runPollingTick()
+
+    if (useStream) {
+      openEventSource()
+    } else {
+      void runPollingTick()
+    }
   }
 
   function stopAutoPolling() {
     isPolling = false
     clearPollTimer()
+    clearStreamReconnectTimer()
+    closeEventSource()
   }
 
   function setSnapshot(raw) {
