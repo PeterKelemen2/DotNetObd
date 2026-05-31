@@ -213,18 +213,18 @@ dotnet test
 
 ```
 ┌──────────────────────────────────────────────────┐
-│              dashboard-frontend (Vue 3)           │
-│  Gauges · Settings · Schedule editor · Spotify    │
+│              dashboard-frontend (Vue 3)          │
+│  Gauges · Settings · Schedule editor · Spotify   │
 └────────────────────┬─────────────────────────────┘
                      │ HTTP REST + SSE
 ┌────────────────────▼─────────────────────────────┐
-│              DotNetObd.Api (ASP.NET 10)            │
-│  Endpoints · Background services · Simulation     │
+│              DotNetObd.Api (ASP.NET 10)          │
+│  Endpoints · Background services · Simulation    │
 └────────────────────┬─────────────────────────────┘
                      │ .NET project reference
 ┌────────────────────▼─────────────────────────────┐
-│         DotNetObd (core library)                   │
-│  ObdClient · ObdService · Scheduler · PIDs        │
+│         DotNetObd (core library)                 │
+│  ObdClient · ObdService · Scheduler · PIDs       │
 └────────────────────┬─────────────────────────────┘
                      │ serial / Bluetooth
           ┌──────────▼──────────┐
