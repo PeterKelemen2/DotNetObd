@@ -2,6 +2,15 @@
 
 A full-stack .NET + Vue 3 solution for reading OBD-II data from a car via an ELM327 Bluetooth/serial adapter, visualising it on a real-time dashboard, and exposing it through a REST + Server-Sent Events API.
 
+<p align="center">
+  <img src="assets/ui_screenshot.png"
+       alt="The gauge cluster of the Vue dashboard: RPM and speed dials in the middle, intake, coolant, MAF and throttle dials at the sides, throttle and fuel bars on top.">
+</p>
+
+<p align="center">
+  <em>The gauge cluster at /dash-test. The values come from the API's simulation mode, not from a car.</em>
+</p>
+
 ---
 
 ## Repository layout
