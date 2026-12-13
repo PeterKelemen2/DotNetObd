@@ -10,7 +10,7 @@ A full-stack .NET + Vue 3 solution for reading OBD-II data from a car via an ELM
 DotNetObd/                  Core OBD-II library (NuGet-publishable)
 DotNetObd.Analyzers/        Roslyn source-code analyser for the library
 DotNetObd.Api/              ASP.NET 10 minimal-API backend + Razor test UI
-DotNetObd.Tests/            xUnit unit-test project
+DotNetObd.Tests/            NUnit test project
 SimpleConsole/              Standalone console demo
 dashboard-frontend/         Vue 3 + Vite real-time dashboard
 ```
@@ -21,7 +21,7 @@ dashboard-frontend/         Vue 3 + Vite real-time dashboard
 
 ### `DotNetObd` — Core library
 
-The heart of the solution. A dependency-free .NET 10 library that abstracts communication with an ELM327 OBD-II adapter.
+The heart of the solution. A .NET 10 library, whose only package is `System.IO.Ports`, that abstracts communication with an ELM327 OBD-II adapter.
 
 **Key concepts**
 
@@ -29,7 +29,7 @@ The heart of the solution. A dependency-free .NET 10 library that abstracts comm
 |---|---|---|
 | Transport | `ITransport`, `SerialTransport` | Raw byte I/O over a serial or Bluetooth COM port |
 | ELM327 | `Elm327Client`, `Elm327Parser`, `Elm327Response` | Sends AT commands, initialises the adapter, parses responses (NO DATA, ERROR, hex frames) |
-| OBD client | `ObdClient` | Low-level typed PID queries. Supports single-PID and batched multi-PID commands |
+| OBD client | `ObdClient` | Low-level typed PID queries. Supports single-PID and batched multi-PID commands (the scheduler queries one PID at a time) |
 | Service | `ObdService` | High-level façade with an in-memory value cache and a polling scheduler |
 | PIDs | `StandardPids`, `CalculatedPids` | Built-in Mode-01 PIDs (RPM, speed, coolant temp, throttle, MAF, engine load, fuel level) and derived calculations (fuel flow L/h, fuel consumption L/100 km) |
 | Scheduler | `PidSchedule`, `PidTrigger` | Groups PIDs by poll interval (ms); supports *triggers* that temporarily promote PIDs to the fastest interval when a watched PID changes by a configurable delta |
@@ -53,15 +53,15 @@ The library is designed to be published as a NuGet package (`PackageId: DotNetOb
 
 ### `DotNetObd.Analyzers` — Roslyn analyser
 
-A compile-time Roslyn diagnostic analyser (`netstandard2.0`) that validates `PidSchedule` construction in consuming code. It is referenced as an `Analyzer` by both `DotNetObd` and `DotNetObd.Api` and never shipped as a runtime dependency.
+A compile-time Roslyn diagnostic analyser (`netstandard2.0`) that validates `PidSchedule` construction in consuming code. It is referenced as an `Analyzer` by `DotNetObd`, `DotNetObd.Api` and `SimpleConsole` and never shipped as a runtime dependency.
 
 **Diagnostics emitted**
 
 | ID | Severity | Description |
 |---|---|---|
-| `DOB001` | Warning | A `CalculatedPid` is scheduled but one of its ECU-PID dependencies is missing from every group |
-| `DOB002` | Warning | A PID referenced in an `AddTrigger` affected-PIDs list is not present in any schedule group |
-| `DOB003` | Info | A trigger direction of `Any` is redundant when `DeltaThreshold` is 0 |
+| `DOBD001` | Warning | A `CalculatedPid` is scheduled but one of its ECU-PID dependencies is missing from every group, so the calculated value is always null |
+| `DOBD002` | Warning | A PID referenced in an `AddTrigger` affected-PIDs list is not present in any schedule group, so it can never be promoted |
+| `DOBD003` | Warning | Two or more triggers watch the same PID with overlapping directions (`Any` with any other direction, or the same direction twice), so they always fire on the same condition |
 
 ---
 
@@ -74,7 +74,7 @@ An ASP.NET 10 web application that hosts the OBD data as a REST/SSE API and serv
 | Service | Description |
 |---|---|
 | `ObdBackgroundService` | Connects to the ELM327 via the configured serial port, runs the `PidSchedule` poll loop, writes snapshots to `ObdDataStore`, and reconnects automatically on failure |
-| `SimulatorBackgroundService` | Replays a `simulation.json` recording when the API is put into simulation mode (useful for development without a real car) |
+| `SimulatorBackgroundService` | Generates synthetic values when the API is put into simulation mode (useful for development without a real car). Each PID moves through up, flat and down phases within the min/max range set in `simulation.json`, and the simulator follows the active schedule's intervals and triggers |
 
 **Endpoints**
 
@@ -85,7 +85,9 @@ An ASP.NET 10 web application that hosts the OBD data as a REST/SSE API and serv
 | `GET` | `/obd/stream` | Server-Sent Events stream; pushes a new snapshot whenever data changes (15-second keep-alive comment) |
 | `GET/POST` | `/api/schedule` | Read or update the active PID schedule (persisted to `schedule.json`) |
 | `GET/POST` | `/api/settings` | Read or update the serial port and baud rate (hot-reload: reconnects automatically) |
-| `GET/POST/DELETE` | `/api/simulation` | Manage the simulation recording / toggle simulation mode |
+| `GET` | `/api/simulation` | The simulation settings (per-PID ranges and phases) and whether simulation mode is on |
+| `POST` | `/api/simulation/config` | Update the simulation settings |
+| `POST` | `/api/simulation/enable`, `/api/simulation/disable` | Turn simulation mode on or off |
 | `GET/POST` | `/api/spotify/*` | Spotify OAuth 2.0 flow and now-playing data (optional feature) |
 | `GET` | `/health` | Simple liveness probe |
 
@@ -106,7 +108,7 @@ A minimal Razor Pages front-end baked into the API project for quick testing, sc
 
 ### `DotNetObd.Tests` — Unit tests
 
-xUnit test project covering service logic and Spotify payload mapping (`SpotifyPayloadMapperTests`).
+NUnit 4 test project. It currently covers the Spotify payload mapping (`SpotifyPayloadMapperTests`). The parser, decoders, scheduler and analyzer have no tests yet.
 
 ---
 
@@ -128,8 +130,8 @@ A fully-fledged single-page application built with **Vue 3** (Composition API), 
 
 | View | Description |
 |---|---|
-| `DashboardView` | Main driver dashboard |
-| `DashTestView` | Sandbox for testing individual gauges and layouts |
+| `DashboardView` | Placeholder for the main driver dashboard (route `/`) |
+| `DashTestView` | The working gauge cluster (route `/dash-test`) |
 | `SettingsView` | Configure the serial port, baud rate, and monitor connection status |
 | `ComponentLibraryView` / `DashComponentLibraryView` | Component showcase / design reference |
 | `SpotifyView` | Spotify now-playing card with OAuth login flow |
@@ -164,7 +166,7 @@ npm run dev        # dev server on http://localhost:5173
 npm run build      # production build → dist/
 ```
 
-The API URL is configured via `src/services/apiService.js` (defaults to `http://localhost:5000`).
+The API URL comes from `VITE_API_BASE_URL` (see `src/services/apiService.js`; default `http://localhost:5217`).
 
 ---
 
@@ -173,7 +175,7 @@ The API URL is configured via `src/services/apiService.js` (defaults to `http://
 ### Prerequisites
 
 - .NET 10 SDK
-- Node.js ≥ 18
+- Node.js 20.19+ or 22.12+ (Vite 8 does not run on Node 18)
 - An ELM327 Bluetooth or USB adapter paired as a serial port (e.g. `/dev/rfcomm1`)
 
 ### Run the API
@@ -183,7 +185,7 @@ cd DotNetObd.Api
 dotnet run
 ```
 
-The API listens on `http://localhost:5000` by default. Edit `appsettings.Development.json` to change the serial port.
+The API listens on `http://localhost:5217` by default (`Properties/launchSettings.json`). Edit `appsettings.Development.json` to change the serial port.
 
 ### Run the dashboard
 
@@ -193,7 +195,7 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173` in a browser.
+Open `http://localhost:5173/dash-test` in a browser for the gauge cluster.
 
 ### Run the console demo
 
@@ -214,12 +216,12 @@ dotnet test
 ```
 ┌──────────────────────────────────────────────────┐
 │              dashboard-frontend (Vue 3)          │
-│  Gauges · Settings · Schedule editor · Spotify   │
+│  Gauges · Serial settings · Spotify              │
 └────────────────────┬─────────────────────────────┘
                      │ HTTP REST + SSE
 ┌────────────────────▼─────────────────────────────┐
 │              DotNetObd.Api (ASP.NET 10)          │
-│  Endpoints · Background services · Simulation    │
+│  Endpoints · Background services · Razor UI      │
 └────────────────────┬─────────────────────────────┘
                      │ .NET project reference
 ┌────────────────────▼─────────────────────────────┐
